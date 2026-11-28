@@ -231,3 +231,37 @@ def test_ci_job_names_are_shown_inert(fake_github):
     markdown = to_markdown(report)
     assert hostile in markdown  # shown...
     assert "<img" not in markdown.replace(f"` {hostile} `", "")  # ...only inside code spans
+
+
+def test_the_same_statement_on_many_commits_is_one_row(report):
+    # Launch review: one PR showed the same commit trailer in 14 rows.
+    from dataclasses import replace as _replace
+
+    claims = list(report.claims)
+    tests_added = next(c for c in claims if c.type == "TESTS_ADDED")
+    copies = [_replace(tests_added, id=f"copy-{n}") for n in range(3)]
+    verdict = report.verdict_for(tests_added)
+    many = _replace(
+        report,
+        claims=[*claims, *copies],
+        verdicts=[*report.verdicts, *(_replace(verdict, claim_id=c.id) for c in copies)],
+    )
+    added = [row for row in rows(many) if row.claim_type == "TESTS_ADDED"]
+    assert len(added) == 1 and added[0].repeats == 4
+    assert "(×4)" in to_markdown(many)
+
+
+def test_the_cli_text_and_json_show_the_evidence(fake_github):
+    client = GitHubClient(transport=httpx.MockTransport(fake_github()), sleep=lambda _s: None)
+    report = check_pull_request(
+        PullRequestRef("Octo", "App", 7),
+        GitHubSource(client),
+        now=NOW,
+        extra_evidence=frozenset(
+            {"pr_state", "check_result", "changed_file", "changed_files_summary"}
+        ),
+    )
+    text = to_text(report)
+    assert "Evidence at a glance" in text and "CI on the head commit" in text
+    assert "**" not in text and "`" not in text.split("Evidence at a glance")[1]
+    assert to_json(report)["evidence_at_a_glance"][0].startswith("CI on the head commit")

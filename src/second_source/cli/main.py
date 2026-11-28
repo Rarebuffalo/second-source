@@ -27,7 +27,7 @@ from second_source import __version__
 from second_source.benchmark.aidev import AidevClient
 from second_source.cli import bench
 from second_source.core.model import Result
-from second_source.pipeline import check_pull_request
+from second_source.pipeline import DIGEST_EVIDENCE, check_pull_request
 from second_source.report.render import to_json, to_text
 from second_source.sources.github.auth import TokenResult, resolve_token
 from second_source.sources.github.cache import DiskCache
@@ -132,7 +132,7 @@ def _check(
 
     with client_factory(token.token, not args.no_cache) as client:
         try:
-            report = check_pull_request(ref, GitHubSource(client))
+            report = check_pull_request(ref, GitHubSource(client), extra_evidence=DIGEST_EVIDENCE)
         except PullRequestNotFound as error:
             print(f"error: {error}", file=err)
             return EXIT_ERROR

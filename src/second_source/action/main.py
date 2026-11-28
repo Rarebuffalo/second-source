@@ -31,14 +31,10 @@ from second_source.action.publish import (
 )
 from second_source.action.sweep import SWEEP_RESERVE, recent_pull_requests, rotated
 from second_source.action.wait import wait_for_ci
-from second_source.pipeline import PullRequestReport, check_pull_request
+from second_source.pipeline import DIGEST_EVIDENCE, PullRequestReport, check_pull_request
 from second_source.sources.github.client import GitHubClient, GitHubError, RateLimited
 from second_source.sources.github.source import GitHubSource, PullRequestNotFound
 from second_source.sources.github.urls import PullRequestRef
-
-# Fetched on every PR, claims or not, for the evidence summary in the check run (about four
-# requests: the head commit's CI and the file list).
-DIGEST_EVIDENCE = frozenset({"pr_state", "check_result", "changed_file", "changed_files_summary"})
 
 EXIT_OK = 0
 EXIT_BAD_INPUT = 2

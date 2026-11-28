@@ -40,8 +40,10 @@ def with_body(fake_github, body, **overrides):
 
 def test_verified_and_watched_claims_succeed(fake_github):
     outcome = outcome_for(report_for(fake_github()), fail_on_contradiction=False)
-    # "Tests added" is verified; "Fixes #12" and the merge are inside their watch window.
-    assert outcome == Outcome("completed", "success", "1 verified, 2 pending")
+    # "Tests added" is verified; "Fixes #12" and the merge are inside their watch window. The
+    # title counts every claim, as the table does, low-confidence ones included (launch review:
+    # a title of "2 verified" above a table of "4 verified" confused readers).
+    assert outcome == Outcome("completed", "success", "3 verified, 2 pending, 1 unverifiable")
 
 
 def test_contradicted_claims_are_neutral_unless_the_repo_opts_in(fake_github):

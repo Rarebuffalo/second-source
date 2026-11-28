@@ -49,6 +49,11 @@ class PullRequestReport:
         return next(v for v in self.verdicts if v.claim_id == claim.id)
 
 
+# Fetched for every pull request, claims or not, for "Evidence at a glance" (about four requests:
+# the head commit's CI and the file list).
+DIGEST_EVIDENCE = frozenset({"pr_state", "check_result", "changed_file", "changed_files_summary"})
+
+
 @lru_cache(maxsize=1)
 def default_engine() -> Engine:
     """The engine with the bundled coding pack (built once per process)."""

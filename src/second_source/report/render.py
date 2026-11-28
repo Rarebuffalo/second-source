@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from second_source.core.model import Claim, Result, Verdict
@@ -164,6 +164,11 @@ class Row:
     cautions: tuple[str, ...] = ()  # optional guard reasons shown next to the result
     claim_type: str = ""
     failed_jobs: tuple[str, ...] = ()  # CI jobs that failed on the claim's commit, by name
+    repeats: int = 1  # identical statements collapsed into this row (one per commit)
+
+    @property
+    def said_in(self) -> str:
+        return self.origin if self.repeats == 1 else f"{self.origin} (×{self.repeats})"
 
     @property
     def symbol(self) -> str:
@@ -246,7 +251,30 @@ def rows(report: PullRequestReport) -> list[Row]:
                 failed_jobs=_failed_jobs(report, claim),
             )
         )
-    return sorted(prepared, key=lambda row: _ORDER.index(row.result))
+    return sorted(_collapsed(prepared), key=lambda row: _ORDER.index(row.result))
+
+
+def _collapsed(prepared: list[Row]) -> list[Row]:
+    """One row per identical statement and outcome. A trailer or sentence repeated in every
+    commit message is one claim per commit to the engine, but a reader needs it once, with a
+    count (launch review: one PR showed the same commit trailer in 14 rows)."""
+    merged: dict[tuple[Any, ...], Row] = {}
+    for row in prepared:
+        key = (
+            row.label,
+            row.result,
+            row.reasons,
+            row.withdrawn,
+            row.cautions,
+            row.span,
+            row.origin,
+            row.failed_jobs,
+        )
+        if key in merged:
+            merged[key] = replace(merged[key], repeats=merged[key].repeats + 1)
+        else:
+            merged[key] = row
+    return list(merged.values())
 
 
 def _failed_jobs(report: PullRequestReport, claim: Claim) -> tuple[str, ...]:
@@ -299,9 +327,12 @@ def to_text(report: PullRequestReport, *, color: bool = False) -> str:
     for row in rows(report):
         lines.append(paint(row.result, f"{row.symbol} {row.word:<12} {row.label}"))
         if row.span:
-            lines.append(f'    said in {row.origin}: "{printable(row.span)}"')
+            lines.append(f'    said in {row.said_in}: "{printable(row.span)}"')
         lines.append(f"    why: {row.why}")
         lines.extend(f"    - {detail}" for detail in row.details)
+    digest = evidence_digest(report, markdown=False)
+    if digest:
+        lines += ["", "Evidence at a glance (from GitHub, whatever was claimed):", *digest]
     if report.stale:
         lines += ["", f"Not fully checked (data unavailable): {', '.join(sorted(report.stale))}"]
     lines += ["", f"GitHub API requests: {report.api_requests}"]
@@ -342,7 +373,7 @@ def escape_markdown_cell(text: str) -> str:
 _OWN_CHECKS = frozenset({"Second Source", "second-source"})
 
 
-def evidence_digest(report: PullRequestReport) -> list[str]:
+def evidence_digest(report: PullRequestReport, *, markdown: bool = True) -> list[str]:
     """What GitHub's own record says about this PR, whatever the agent claimed: CI on the head
     commit, what the change touched, merge and revert state. Shown on every report, so the
     check is useful on PRs that make no claims too (product review 1, F3).
@@ -368,7 +399,8 @@ def evidence_digest(report: PullRequestReport) -> list[str]:
             parts = [f"{passed} passed"]
             if failed:
                 # Job names can come from a fork PR's workflow file: inert, as code.
-                shown = ", ".join(code_span(n[:80]) for n in failed[:5])
+                name = code_span if markdown else printable
+                shown = ", ".join(name(n[:80]) for n in failed[:5])
                 shown += " …" if len(failed) > 5 else ""
                 parts.append(f"{len(failed)} failed ({shown})")
             if running:
@@ -386,7 +418,9 @@ def evidence_digest(report: PullRequestReport) -> list[str]:
             "test files changed" if summary.get("test_source_changed") else "no test files changed",
         ]
         if summary.get("ci_config_changed"):
-            touched.append("**CI configuration changed**")
+            touched.append(
+                "**CI configuration changed**" if markdown else "CI configuration changed"
+            )
         if summary.get("removed_test_files"):
             touched.append(f"{summary['removed_test_files']} test file(s) removed")
         if summary.get("lint_suppressions_added"):
@@ -418,7 +452,7 @@ def to_markdown(report: PullRequestReport) -> str:
     if table:
         lines += ["| | Claim | Result | Why | Said in |", "|---|---|---|---|---|"]
         for row in table:
-            said = f"{row.origin}: {code_span(row.span)}" if row.span else row.origin
+            said = f"{row.said_in}: {code_span(row.span)}" if row.span else row.said_in
             # A repository named in "Fixes owner/name#12" comes from PR text, and a name such
             # as "a/_www.example.com" would render as a live link: show it as code
             # (security review 2, N8).
@@ -496,6 +530,9 @@ def to_json(report: PullRequestReport) -> dict[str, Any]:
         ),
         "checked_at": report.checked_at.isoformat(),
         "summary": {WORDS[result]: count for result, count in summary_counts(report).items()},
+        # What GitHub's record shows whatever was claimed, as plain sentences (added in 0.6,
+        # schema 2: an additive field).
+        "evidence_at_a_glance": [line[2:] for line in evidence_digest(report, markdown=False)],
         "claims": claims,
         "stale": sorted(report.stale),
         "errors": list(report.errors),

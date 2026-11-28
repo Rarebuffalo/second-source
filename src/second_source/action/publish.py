@@ -91,15 +91,24 @@ def outcome_for(report: PullRequestReport, *, fail_on_contradiction: bool) -> Ou
     if not report.claims:
         return Outcome("completed", "neutral", "No claims found")
 
+    # The title counts every claim, as the table does (a reader compares them); only
+    # high-confidence claims decide the conclusion.
+    shown = Counter(report.verdict_for(c).result for c in report.claims)
     order = [Result.VERIFIED, Result.PENDING, Result.UNVERIFIABLE]
-    parts = [f"{results[r]} {WORDS[r]}" for r in order if results[r]]
-    if not parts:
-        return Outcome("completed", "neutral", "Only low-confidence claims")
-    if any(CI_FAILED_REASONS & set(v.reasons) for v in deciding):
+    title = ", ".join(f"{shown[r]} {WORDS[r]}" for r in order if shown[r])
+    if not deciding:
+        return Outcome("completed", "neutral", f"{title} (low confidence only)")
+    reasons = {reason for v in deciding for reason in v.reasons}
+    if reasons & CI_FAILED_REASONS:
         # Grey, not green: someone skimming the checks must not read "claims hold" while a
         # CI job behind a claim failed.
-        return Outcome("completed", "neutral", ", ".join(parts) + " (a CI job failed)")
-    return Outcome("completed", "success", ", ".join(parts))
+        where = (
+            "CI failed on one of the PR's commits"
+            if reasons & CI_FAILED_REASONS == {"CLAIM_COMMIT_AMBIGUOUS"}
+            else "a CI job failed"
+        )
+        return Outcome("completed", "neutral", f"{title} ({where})")
+    return Outcome("completed", "success", title)
 
 
 def summary_markdown(report: PullRequestReport) -> str:
