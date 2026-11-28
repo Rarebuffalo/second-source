@@ -47,7 +47,7 @@ def test_the_record_round_trips_and_holds_verdicts_and_evidence(fake_github):
     _, _, report = setup(fake_github)
     body = record.comment_body(report, DONE)
     assert body.startswith(record.COMMENT_MARKER)
-    assert "### Second Source: 3 verified" in body and "Evidence at a glance" in body
+    assert "### 3 verified" in body and "Evidence at a glance" in body
     kept = record.decode_record(body)
     assert kept["format"] == record.RECORD_FORMAT and kept["head_sha"] == report.head_sha
     assert {c["type"] for c in kept["report"]["claims"]} == {c.type for c in report.claims}

@@ -8,6 +8,13 @@ writes for you.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+Upgrading: workflows on `@v0` get this release on their next run. Agent pull requests with a
+settled claim then get the record comment (new comments only on PRs open or closed in the last
+7 days, at most 20 a run); set `comment: false` to keep the old behaviour. Workflows pinned to
+a commit SHA keep 0.5.1 until the pin is changed.
+
 ### Added
 - The record comment: one comment per agent PR, edited in place, keeps the verdicts and a
   compact copy of their evidence after GitHub deletes the check run (at most 90 days on public
@@ -31,7 +38,12 @@ writes for you.
 - A commit status of `error` (CI could not run) no longer counts as a failed job.
 - `coding.ci_result` 2.0.0: re-scored benchmark runs do not compare it with 1.x verdicts.
 
+- The documentation was rewritten: a README with a logo, a quickstart, references for the
+  Action and the CLI, how it works, accuracy, the security model, troubleshooting and an FAQ.
+
 ### Fixed
+- A check run only on the files the change touched ("lint passed on the touched files") is a
+  claim about part of the checks: a CI failure makes it unverifiable, not contradicted.
 - `second-source init` no longer lists a workflow that runs only on tag pushes as CI.
 - Long runs of Unicode spaces no longer make claim extraction slow.
 

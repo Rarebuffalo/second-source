@@ -156,7 +156,7 @@ def _cut_at_lines(text: str, budget: int) -> str:
 
 def comment_body(report: PullRequestReport, outcome: Outcome) -> str:
     header = f"{COMMENT_MARKER} checked_at={report.checked_at.isoformat()} -->"
-    readable = f"### Second Source: {outcome.title}\n\n{summary_markdown(report)}"
+    readable = f"### {outcome.title}\n\n{summary_markdown(report)}"
     commit = report.head_sha[:7] if report.head_sha else "unknown"
     when = report.checked_at.strftime("%Y-%m-%d %H:%M UTC")
     stamp = f"\n\n<sub>For commit `{commit}`, checked {when}.</sub>"

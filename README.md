@@ -39,7 +39,7 @@ GitHub API requests: 7
 ```
 
 > [!NOTE]
-> Second Source is in beta (0.5). Verdicts are advice by default and never block a merge.
+> Second Source is in beta (0.6). Verdicts are advice by default and never block a merge.
 > Interfaces may change before 1.0.
 
 ## Quickstart
