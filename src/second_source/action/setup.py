@@ -46,6 +46,22 @@ def _triggers(document: dict[Any, Any]) -> set[str]:
     return set()
 
 
+def _runs_on_commits(document: dict[Any, Any]) -> bool:
+    """Whether the workflow runs on PR or branch commits. A workflow that runs only on tag
+    pushes (a release) never finishes on a PR's commit, so it is not the repository's CI."""
+    triggers = _triggers(document) & CI_TRIGGERS
+    if triggers != {"push"}:
+        return bool(triggers)
+    on = document.get("on", document.get(True))
+    push = on.get("push") if isinstance(on, dict) else None
+    if not isinstance(push, dict):
+        return True
+    tags_only = ("tags" in push or "tags-ignore" in push) and not (
+        "branches" in push or "branches-ignore" in push
+    )
+    return not tags_only
+
+
 def ci_workflow_names(root: Path) -> list[str]:
     """Names of the workflows that run on pushes or PRs (the repository's CI), sorted.
 
@@ -60,7 +76,7 @@ def ci_workflow_names(root: Path) -> list[str]:
             document = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):
             continue  # an unreadable workflow is skipped, not fatal
-        if isinstance(document, dict) and _triggers(document) & CI_TRIGGERS:
+        if isinstance(document, dict) and _runs_on_commits(document):
             names.append(str(document.get("name") or path.relative_to(root).as_posix()))
     return sorted(set(names))
 

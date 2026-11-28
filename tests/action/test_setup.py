@@ -33,7 +33,12 @@ def test_finds_ci_workflows_by_name_or_path(tmp_path):
     add_workflow(tmp_path, "release.yml", "name: Release\non:\n  release:\njobs: {}\n")
     add_workflow(tmp_path, "broken.yml", "name: [unclosed\n")
     add_workflow(tmp_path, "second-source.yml", "name: Second Source\non: push\n")
-    assert ci_workflow_names(tmp_path) == [".github/workflows/lint.yaml", "CI"]
+    # Runs only on tag pushes: never on a PR's commit, so not CI (found dogfooding).
+    add_workflow(tmp_path, "tag.yml", "name: Tag\non:\n  push:\n    tags: ['v*']\njobs: {}\n")
+    add_workflow(
+        tmp_path, "both.yml", "name: Both\non:\n  push:\n    tags: ['v*']\n    branches: [main]\n"
+    )
+    assert ci_workflow_names(tmp_path) == [".github/workflows/lint.yaml", "Both", "CI"]
 
 
 def test_generated_workflow_is_valid_and_safe():
