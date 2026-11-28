@@ -57,3 +57,4 @@ account named `second-source` exists. The project, the package and the check are
 Second Source.
 
 The record comment keeps verdicts after GitHub deletes the check run.
+It is edited in place on later runs.
