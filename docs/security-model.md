@@ -66,6 +66,10 @@ publishing and an approval step.
 - A pull request body with many decoy references can push its own later claims past the
   per-PR limits; those claims are reported unverifiable, never wrong.
 - `@v0` is a moving tag. Pin a commit SHA to run only code you have reviewed.
+- The record comment is not signed. The Action only edits a comment written by
+  `github-actions[bot]` that starts with its marker, but anyone who can edit comments in the
+  repository can change it; its hash detects damage, not tampering. Its record is decoded with
+  a size limit, so a hostile comment cannot exhaust memory.
 
 Two independent security reviews were run before the first release, and their findings were
 fixed; the [changelog](../CHANGELOG.md) lists them.

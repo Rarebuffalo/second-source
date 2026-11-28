@@ -73,9 +73,10 @@ never needs its code; see [Why `pull_request_target` is safe here](#why-pull_req
 | `build-jobs` | `""` | The same, for jobs that build your project. |
 | `lint-jobs` | `""` | The same, for jobs that lint, format-check or type-check. |
 | `sweep-days` | `30` | How far back, in days, the daily run re-checks agent pull requests. |
+| `comment` | `true` | Keep the verdicts and their evidence in one comment on each agent pull request, edited in place; see [The record comment](#the-record-comment). Set `false` to switch it off. |
 | `ignore-claims` | `""` | Claim types to switch off, comma-separated: `TESTS_PASS`, `BUILD_OK`, `LINT_OK`, `TESTS_ADDED`, `DOCS_UPDATED`, `FIXES_ISSUE`, `DEPLOYED`. They are neither checked nor shown. An unknown name fails the run. |
 
-The Action has no outputs; its result is the check run and the job summary.
+The Action has no outputs; its result is the check run, the record comment and the job summary.
 
 ## Permissions
 
@@ -84,7 +85,7 @@ The Action has no outputs; its result is the check run and the job summary.
 | `checks: write` | Create and update the "Second Source" check run. |
 | `contents: read` | Read commits and the files the pull request changed. |
 | `pull-requests: write` | Add the `second-source: disputed` label; GitHub requires this permission to label pull requests. |
-| `issues: write` | Post the reply to `/second-source dispute`. |
+| `issues: write` | Write the record comment, and the reply to `/second-source dispute`. |
 | `actions: read` | Read workflow runs, to know whether CI on a commit is still coming. |
 
 ## Events
@@ -119,6 +120,28 @@ CI configuration, appear next to a claim's result and never change the conclusio
 The summary has a table of claims, then "Evidence at a glance": CI on the head commit, what the
 change touched (files, tests, CI configuration, removed tests, lint suppressions) and the merge
 and revert state. [Claims and verdicts](claims.md) explains every result and reason.
+
+## The record comment
+
+GitHub deletes check runs, workflow runs and commit statuses after the repository's retention
+period: at most 90 days on public repositories, since October 2026
+([GitHub changelog](https://github.blog/changelog/2026-10-01-actions-retention-now-covers-checks-runs-and-statuses/)).
+The "Second Source" check goes with them. Pull request comments are kept, so the Action also
+writes one comment per agent pull request:
+
+- the same table and "Evidence at a glance" as the check run, and
+- a hidden, versioned record: the verdicts, the inputs hash of every check, and a compact copy
+  of the evidence they came from (CI job names and conclusions, changed paths and counts, issue
+  states; never code). Most records are 1 to 5 KB.
+
+The comment is written once a verdict is settled, only on pull requests with a claim the agent
+wrote, and edited in place afterwards; a run that changes nothing does not edit it. Without
+`issues: write`, or on a locked conversation, the run warns and the check run is still
+published. Set `comment: false` to switch it off.
+
+The record is not signed: anyone who can edit comments in the repository can change it, and
+its hash detects damage, not tampering. A later version will re-check a record against GitHub
+while GitHub still has the evidence, and say whether it matches.
 
 ## Waiting for CI
 

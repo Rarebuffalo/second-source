@@ -9,6 +9,9 @@ writes for you.
 ## [Unreleased]
 
 ### Added
+- The record comment: one comment per agent PR, edited in place, keeps the verdicts and a
+  compact copy of their evidence after GitHub deletes the check run (at most 90 days on public
+  repositories). Uses the existing `issues: write`; switch off with `comment: false`.
 - `test-jobs`, `build-jobs` and `lint-jobs` Action inputs: declare CI jobs whose names do not
   say "test", "build" or "lint" (shell wildcards, at most 20 patterns). A pattern also
   covers a matrix job: `check` matches "check (3.12)".

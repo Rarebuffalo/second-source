@@ -42,6 +42,8 @@ def run(tmp_path, recorder, event_name, event, **inputs):
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
         "INPUT_GITHUB_TOKEN": "token",
         "INPUT_WAIT_MINUTES": "0",
+        # Off unless a test turns it on: most tests count the check-run writes exactly.
+        "INPUT_COMMENT": "false",
         **{f"INPUT_{k.upper()}": v for k, v in inputs.items()},
     }
     out = io.StringIO()
@@ -269,3 +271,29 @@ def test_switched_off_claim_types_are_not_checked(fake_github, tmp_path):
     run(tmp_path, recorder, "pull_request", OPENED, ignore_claims="TESTS_ADDED,FIXES_ISSUE")
     summary = recorder.writes[-1][2]["output"]["summary"]
     assert "Tests added" not in summary and "Fixes #12" not in summary
+
+
+def test_the_record_comment_is_written_after_the_check_run(fake_github, tmp_path):
+    recorder = Recorder(fake_github())
+    code, _out = run(tmp_path, recorder, "pull_request", OPENED, comment="true")
+    assert code == EXIT_OK
+    assert recorder.paths()[-2:] == [
+        ("POST", "/repos/Octo/App/check-runs"),
+        ("POST", "/repos/Octo/App/issues/7/comments"),
+    ]
+    body = recorder.writes[-1][2]["body"]
+    assert body.startswith("<!-- second-source:comment") and "second-source:record v1" in body
+
+
+def test_a_refused_comment_warns_and_keeps_the_check_run(fake_github, tmp_path):
+    class Refusing(Recorder):
+        def __call__(self, request):
+            if request.method == "POST" and request.url.path.endswith("/issues/7/comments"):
+                return httpx.Response(403, json={"message": "Resource not accessible"})
+            return super().__call__(request)
+
+    recorder = Refusing(fake_github())
+    code, out = run(tmp_path, recorder, "pull_request", OPENED, comment="true")
+    assert code == EXIT_OK
+    assert ("POST", "/repos/Octo/App/check-runs") in recorder.paths()
+    assert "::warning::Octo/App#7: could not write the record comment" in out

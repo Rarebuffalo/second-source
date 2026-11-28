@@ -29,6 +29,7 @@ from second_source.action.publish import (
     publish_check_run,
     write_job_summary,
 )
+from second_source.action.record import publish_comment
 from second_source.action.sweep import SWEEP_RESERVE, recent_pull_requests, rotated
 from second_source.action.wait import wait_for_ci
 from second_source.pipeline import DIGEST_EVIDENCE, PullRequestReport, check_pull_request
@@ -200,5 +201,16 @@ class ActionRun:
         )
         final = outcome(report)
         publish_check_run(self.client, report, final)
+        if self.inputs.comment:
+            try:
+                publish_comment(self.client, report, final, now=self.now())
+            except RateLimited:
+                raise
+            except GitHubError as error:
+                # The check run is published; a missing permission (issues: write) or a locked
+                # conversation must not fail the run.
+                print(
+                    f"::warning::{ref}: could not write the record comment ({error})", file=self.out
+                )
         write_job_summary(self.summary_path, report, final)
         print(f"{ref}: {final.title}", file=self.out)

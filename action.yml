@@ -27,6 +27,9 @@ inputs:
   fail-on-contradiction:
     description: Make the check fail when a claim is contradicted (by default it is advice and never blocks a merge).
     default: "false"
+  comment:
+    description: Keep the verdicts and their evidence in one comment on each agent PR, edited in place, so they outlive GitHub's deletion of check runs (at most 90 days on public repositories). Set to "false" to switch it off.
+    default: "true"
   ignore-claims:
     description: Claim types to switch off, comma-separated (TESTS_PASS, BUILD_OK, LINT_OK, TESTS_ADDED, DOCS_UPDATED, FIXES_ISSUE, DEPLOYED). They are neither checked nor shown.
     default: ""
@@ -82,6 +85,7 @@ runs:
         INPUT_FAIL_ON_CONTRADICTION: ${{ inputs.fail-on-contradiction }}
         INPUT_SWEEP_DAYS: ${{ inputs.sweep-days }}
         INPUT_IGNORE_CLAIMS: ${{ inputs.ignore-claims }}
+        INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_TEST_JOBS: ${{ inputs.test-jobs }}
         INPUT_BUILD_JOBS: ${{ inputs.build-jobs }}
         INPUT_LINT_JOBS: ${{ inputs.lint-jobs }}

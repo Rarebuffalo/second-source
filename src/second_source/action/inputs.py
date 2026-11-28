@@ -28,6 +28,7 @@ class ActionInputs:
     ignore_claims: frozenset[str] = frozenset()  # claim types neither checked nor shown
     # Claim type -> CI job name patterns the repository declared (test-jobs, build-jobs, ...).
     job_names: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    comment: bool = True  # keep the record in a PR comment (see action/record.py)
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,7 @@ def read_inputs(env: Mapping[str, str]) -> ActionInputs:
         fail_on_contradiction=_flag(env, "FAIL_ON_CONTRADICTION", False),
         sweep_days=_number(env, "SWEEP_DAYS", 30, 1, 90),
         ignore_claims=_claim_types(env, "IGNORE_CLAIMS"),
+        comment=_flag(env, "COMMENT", True),
         job_names={
             claim_type: patterns
             for claim_type, name in (
