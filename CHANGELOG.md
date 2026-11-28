@@ -14,6 +14,8 @@ writes for you.
   covers a matrix job: `check` matches "check (3.12)".
 - A new unverifiable reason, "no CI job matched this claim, and another CI job failed"; the
   row names the failed jobs. Never a contradiction.
+- `second-source bench discover`: samples fresh public agent PRs from GitHub search for
+  benchmark run 3, so they are checked while GitHub still has their CI runs.
 - `second-source check` prints "Evidence at a glance", and its JSON has
   `evidence_at_a_glance`, as the Action's check did.
 

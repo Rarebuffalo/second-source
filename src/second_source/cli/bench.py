@@ -1,6 +1,7 @@
 """``second-source bench``: reproduce the Agent Claim Truth benchmark (docs/benchmark.md).
 
     second-source bench sample  --per-agent 200 --seed 1 --max-per-repo 3 -o s.jsonl
+    second-source bench discover --age-days 3 --per-agent 15 --seed 3 -o day.jsonl  (run 3)
     second-source bench commits s.jsonl -o commits.jsonl [--per-pr 5]
     second-source bench run     s.jsonl -o results.jsonl [--limit 10] [--anonymous]
     second-source bench facts   results.jsonl -o facts.jsonl   (diff counts for old records)
@@ -17,12 +18,13 @@ import argparse
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TextIO
 
 import yaml
 
-from second_source.benchmark import golden, stats
+from second_source.benchmark import fresh, golden, stats
 from second_source.benchmark.aidev import AidevClient, AidevError, repo_of
 from second_source.benchmark.aidev_local import ParquetAidev
 from second_source.benchmark.rescore import (
@@ -109,6 +111,24 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     )
     sample.add_argument("-o", "--output", type=Path, required=True)
 
+    discover = steps.add_parser(
+        "discover", help="sample fresh public agent PRs from GitHub search (run 3)"
+    )
+    when = discover.add_mutually_exclusive_group(required=True)
+    when.add_argument("--day", type=date.fromisoformat, help="creation day, YYYY-MM-DD (UTC)")
+    when.add_argument("--age-days", type=int, help="the day this many days before today (UTC)")
+    discover.add_argument("--per-agent", type=int, required=True)
+    discover.add_argument("--seed", type=int, required=True)
+    discover.add_argument("--agents", help="comma-separated agent names (default: all)")
+    discover.add_argument(
+        "--exclude-from",
+        type=Path,
+        action="append",
+        default=[],
+        help="sample files whose PRs must not be drawn again (repeatable)",
+    )
+    discover.add_argument("-o", "--output", type=Path, required=True)
+
     commits = steps.add_parser(
         "commits", help="add each sampled PR's commit messages from AIDev (for labelling)"
     )
@@ -168,6 +188,7 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
 def run_command(args: argparse.Namespace, context: BenchContext) -> int:
     handlers = {
         "sample": _sample,
+        "discover": _discover,
         "commits": _commits,
         "run": _run,
         "facts": _facts,
@@ -205,6 +226,36 @@ def _sample(args: argparse.Namespace, context: BenchContext) -> int:
     print(f"wrote {len(sample.rows)} pull requests to {args.output}", file=context.out)
     if sample.shortfall:
         print(f"note: not enough matching rows for {sample.shortfall}", file=context.err)
+    return EXIT_OK
+
+
+def _discover(args: argparse.Namespace, context: BenchContext) -> int:
+    day = args.day or fresh.day_to_collect(datetime.now(UTC).date(), args.age_days)
+    agents = [a.strip() for a in args.agents.split(",")] if args.agents else None
+    exclude = {url for path in args.exclude_from if path.exists() for url in _urls_in(path)}
+    token = context.token_resolver(context.env)
+    if token.token is None:
+        print("error: GitHub search needs a token (GITHUB_TOKEN or gh login)", file=context.err)
+        return EXIT_ERROR
+    try:
+        with context.client_factory(token.token, False) as client:
+            sample = fresh.discover(
+                client,
+                day,
+                per_agent=args.per_agent,
+                seed=args.seed,
+                agents=agents,
+                exclude=exclude,
+            )
+    except (GitHubError, ValueError) as error:
+        print(f"error: {error}", file=context.err)
+        return EXIT_ERROR
+    write_sample(sample, args.output)
+    print(
+        f"wrote {len(sample.rows)} pull requests created {day} to {args.output}", file=context.out
+    )
+    if sample.shortfall:
+        print(f"note: fewer candidates than asked for {sample.shortfall}", file=context.err)
     return EXIT_OK
 
 
