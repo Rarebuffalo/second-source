@@ -164,7 +164,12 @@ class ActionRun:
 
     def process(self, ref: PullRequestRef, wait_seconds: float) -> None:
         """Check one PR (waiting for CI within the budget) and publish the result."""
-        source = GitHubSource(self.client, clock=self.now, own_workflow_path=self.own_workflow_path)
+        source = GitHubSource(
+            self.client,
+            clock=self.now,
+            own_workflow_path=self.own_workflow_path,
+            job_names=self.inputs.job_names,
+        )
 
         def check() -> PullRequestReport:
             report = check_pull_request(

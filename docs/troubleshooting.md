@@ -43,7 +43,8 @@ The reason says why. The most common:
 | Reason | What to do |
 |---|---|
 | no CI ran on this commit (or its results were deleted) | Expected on repositories without CI, and on old pull requests whose CI runs GitHub has deleted. |
-| CI ran, but no job matched this claim | Second Source recognises test, build and lint jobs by name. Name test jobs with "test" (for example `test`, `unit-tests`, `pytest`). |
+| CI ran, but no job matched this claim | Second Source recognises test, build and lint jobs by name. If yours are called something else (`ci`, `check`, `gate`), list them in the Action's `test-jobs`, `build-jobs` or `lint-jobs` inputs. |
+| no CI job matched this claim, and another CI job failed | A job failed that Second Source does not know is a test job; the row names it. If it runs your tests, list it in `test-jobs`. |
 | GitHub does not close issues referenced this way | "Fixes #12" in a title or comment, or for another repository, is not linked by GitHub; put it in the body with a closing keyword. |
 | CI failed, but the claim was about a local run | Not a contradiction: local and CI environments differ. |
 

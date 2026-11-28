@@ -73,6 +73,7 @@ REASON_TEXT = {
     "NO_CI_RECORDS": "no CI ran on this commit (or its results were deleted)",
     "NO_CI_RESULTS": "the matching CI jobs were skipped, cancelled or timed out",
     "NO_MATCHING_CI_JOBS": "CI ran, but no job matched this claim",
+    "UNMATCHED_JOB_FAILED": "no CI job matched this claim, and another CI job failed",
     "NO_COMMIT_REFERENCE": "no commit to check it against",
     "SOURCE_STALE": "GitHub's data could not be read",
     "TEST_FILES_CHANGED": "test files changed",
@@ -162,6 +163,7 @@ class Row:
     withdrawn: tuple[str, ...] = ()  # guard reasons that withdrew a verification
     cautions: tuple[str, ...] = ()  # optional guard reasons shown next to the result
     claim_type: str = ""
+    failed_jobs: tuple[str, ...] = ()  # CI jobs that failed on the claim's commit, by name
 
     @property
     def symbol(self) -> str:
@@ -181,6 +183,9 @@ class Row:
     def _reason_text(self, reason: str) -> str:
         if self.result is Result.PENDING and (self.claim_type, reason) in PENDING_TEXT:
             return PENDING_TEXT[(self.claim_type, reason)]
+        if reason == "UNMATCHED_JOB_FAILED" and self.failed_jobs:
+            shown = ", ".join(self.failed_jobs[:5]) + (" …" if len(self.failed_jobs) > 5 else "")
+            return f"{guard_text(reason)} ({shown})"
         return guard_text(reason)
 
 
@@ -235,9 +240,27 @@ def rows(report: PullRequestReport) -> list[Row]:
                 withdrawn=withdrawn_reasons(verdict),
                 cautions=verdict.caveats,
                 claim_type=claim.type,
+                failed_jobs=_failed_jobs(report, claim),
             )
         )
     return sorted(prepared, key=lambda row: _ORDER.index(row.result))
+
+
+def _failed_jobs(report: PullRequestReport, claim: Claim) -> tuple[str, ...]:
+    """Names of the CI jobs that failed on the commit a CI claim is judged on."""
+    commit = claim.attributes.get("final_ref") or claim.attributes.get("ref")
+    if not commit:
+        return ()
+    return tuple(
+        sorted(
+            e.attributes["name"]
+            for e in report.evidence
+            if e.record_type == "check_result"
+            and e.attributes.get("ref") == commit
+            and e.attributes.get("conclusion") == "failure"
+            and e.attributes.get("name") not in _OWN_CHECKS
+        )
+    )
 
 
 def summary_counts(report: PullRequestReport) -> Counter[Result]:

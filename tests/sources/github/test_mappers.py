@@ -369,3 +369,16 @@ def test_a_standing_revert_is_not_undone():
     commits = [commit("r1", "2026-11-21T10:00:00Z", 'Revert "Fix"\n\nThis reverts commit abc1234.')]
     (found,) = mappers.revert_evidence(commits, "abc1234def56", "Octo/App", 7, NOW)
     assert found.attributes["undone"] is False
+
+
+def test_declared_job_types_match_names_case_insensitively_with_wildcards():
+    names = {"TESTS_PASS": ("ci", "gate*"), "LINT_OK": ("Style",)}
+    assert mappers.declared_job_types("CI", names) == ["TESTS_PASS"]
+    assert mappers.declared_job_types("gate (3.12)", names) == ["TESTS_PASS"]
+    assert mappers.declared_job_types("style", names) == ["LINT_OK"]
+    assert mappers.declared_job_types("deploy", names) == []
+    run = {"id": 1, "name": "gate", "status": "completed", "conclusion": "success"}
+    assert mappers.check_run_evidence(run, "c1", NOW, names).attributes["declared_for"] == [
+        "TESTS_PASS"
+    ]
+    assert "declared_for" not in mappers.check_run_evidence(run, "c1", NOW).attributes

@@ -52,7 +52,7 @@
 # Claims with a single commit (commit messages, comments, PRs without later commits) behave as
 # before: `final_ref` is absent and both views are the same commit.
 id: coding.ci_result
-version: 1.9.0
+version: 2.0.0
 kind: state
 level: L4
 applies_to: [TESTS_PASS, BUILD_OK, LINT_OK]
@@ -75,7 +75,12 @@ evidence:
 derive:
   start: "has(claim.attributes.ref) ? claim.attributes.ref : ''"
   final: "has(claim.attributes.final_ref) ? claim.attributes.final_ref : start"
-  relevant: "checks.filter(c, job_matches(claim.type, c.name))"
+  # A job counts when its name is a known test/build/lint name, or when the repository declared
+  # it for this claim type (Action inputs test-jobs, build-jobs, lint-jobs; recorded on the
+  # record as declared_for, so replays agree).
+  relevant: >-
+    checks.filter(c, job_matches(claim.type, c.name) ||
+    (has(c.declared_for) && claim.type in c.declared_for))
   at_ref: "relevant.filter(c, c.ref == start)"
   at_final: "relevant.filter(c, c.ref == final)"
   failed_ref: "at_ref.filter(c, c.status == 'completed' && has(c.conclusion) && c.conclusion == 'failure')"
@@ -96,6 +101,8 @@ derive:
   # Our own check run and job sit on the head commit too; they are not CI evidence.
   ci_records: "checks.filter(c, !(c.name in ['Second Source', 'second-source']))"
   ci_running_final: "ci_records.filter(c, c.ref == final && c.status != 'completed')"
+  other_failed: >-
+    ci_records.filter(c, c.ref == final && has(c.conclusion) && c.conclusion == 'failure')
   workflows_pending: >-
     workflows.filter(w, w.ref == final && w.name != 'Second Source' &&
     ((w.status != 'completed' && w.status != 'waiting') ||
@@ -126,6 +133,11 @@ outcomes:
   # CI may not have started yet, or may still be running.
   - {when: "awaiting", result: PENDING, reason: AWAITING_CI}
   - {when: "size(ci_records) == 0", result: UNVERIFIABLE, reason: NO_CI_RECORDS}
+  # No job matches, but CI failed somewhere on the commit: worth saying, never a contradiction
+  # (the failing job may test something else entirely). The report names the failed jobs.
+  - when: "size(relevant) == 0 && size(other_failed) > 0"
+    result: UNVERIFIABLE
+    reason: UNMATCHED_JOB_FAILED
   - {when: "size(relevant) == 0", result: UNVERIFIABLE, reason: NO_MATCHING_CI_JOBS}
   - {when: "size(running) > 0 || size(workflows_pending) > 0", result: UNVERIFIABLE, reason: CI_TIMEOUT}
   - {when: "passed_count == 0", result: UNVERIFIABLE, reason: NO_CI_RESULTS}

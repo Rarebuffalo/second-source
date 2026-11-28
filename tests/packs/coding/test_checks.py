@@ -776,3 +776,25 @@ def test_a_skipped_group_of_new_tests_is_not_verified(engine):
     )
     result = verdict(engine, claim(TESTS_ADDED), evidence)
     assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("ADDED_TESTS_ARE_SKIPPED",))
+
+
+def test_ci_failing_without_a_matching_job_is_said_never_contradicted(engine):
+    # Launch-readiness review: repos name test jobs "gate", "ci" or "check"; a failure there
+    # must be visible, but it may test something else, so it is not a contradiction.
+    result = verdict(
+        engine, claim(TESTS_PASS, ref=SHA), [check_result("gate", "failure")], hours=12
+    )
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("UNMATCHED_JOB_FAILED",))
+
+
+def test_a_job_the_repository_declared_counts_as_a_test_job(engine):
+    gate = check_result("gate", "success")
+    gate = Evidence(
+        gate.record_type,
+        gate.external_ref,
+        gate.observed_at,
+        {**gate.attributes, "declared_for": ["TESTS_PASS"]},
+        version=gate.version,
+    )
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [gate], hours=12)
+    assert (result.result, result.reasons) == (Result.VERIFIED, ("ALL_MATCHING_CI_JOBS_PASSED",))

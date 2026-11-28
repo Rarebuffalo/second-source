@@ -7,8 +7,9 @@ contract (docs/packs/coding.md); keep the two in sync.
 
 from __future__ import annotations
 
+import fnmatch
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -161,7 +162,23 @@ def texts_from_pull(
 # ---- CI results ------------------------------------------------------------------------------
 
 
-def check_run_evidence(run: Json, ref: str, observed_at: datetime) -> Evidence:
+def declared_job_types(name: str, job_names: Mapping[str, Sequence[str]]) -> list[str]:
+    """Claim types the repository declared this CI job to cover (Action inputs such as
+    ``test-jobs: "ci, gate"``), matched case-insensitively with shell-style wildcards."""
+    lowered = name.lower()
+    return sorted(
+        claim_type
+        for claim_type, patterns in job_names.items()
+        if any(fnmatch.fnmatchcase(lowered, pattern.lower()) for pattern in patterns)
+    )
+
+
+def check_run_evidence(
+    run: Json,
+    ref: str,
+    observed_at: datetime,
+    job_names: Mapping[str, Sequence[str]] | None = None,
+) -> Evidence:
     """One check run. Keyed by commit and job name; the run id is the version, so a re-run
     (which gets a new, larger id) replaces the older result during de-duplication.
 
@@ -186,6 +203,8 @@ def check_run_evidence(run: Json, ref: str, observed_at: datetime) -> Evidence:
                 # The app that posted it (github-actions, a third-party CI, a bot). Recorded so
                 # expired Actions runs can be told apart from surviving third-party checks.
                 "app": (run.get("app") or {}).get("slug"),
+                # Recorded in the evidence, so a replay judges the job the same way.
+                "declared_for": declared_job_types(run["name"], job_names or {}) or None,
             }
         ),
     )
@@ -224,7 +243,12 @@ def workflow_run_evidence(run: Json, ref: str, observed_at: datetime) -> Evidenc
 _STATUS_CONCLUSION = {"success": "success", "failure": "failure", "error": "failure"}
 
 
-def status_evidence(status: Json, ref: str, observed_at: datetime) -> Evidence:
+def status_evidence(
+    status: Json,
+    ref: str,
+    observed_at: datetime,
+    job_names: Mapping[str, Sequence[str]] | None = None,
+) -> Evidence:
     """One commit status (older CI systems). Prefixed so it never collides with a check run."""
     state = status.get("state")
     return Evidence(
@@ -240,6 +264,7 @@ def status_evidence(status: Json, ref: str, observed_at: datetime) -> Evidence:
                 "status": "in_progress" if state == "pending" else "completed",
                 "conclusion": _STATUS_CONCLUSION.get(state or ""),
                 "source": "status",
+                "declared_for": declared_job_types(status["context"], job_names or {}) or None,
             }
         ),
     )

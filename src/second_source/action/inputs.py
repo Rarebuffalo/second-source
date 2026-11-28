@@ -26,6 +26,8 @@ class ActionInputs:
     fail_on_contradiction: bool = False
     sweep_days: int = 30
     ignore_claims: frozenset[str] = frozenset()  # claim types neither checked nor shown
+    # Claim type -> CI job name patterns the repository declared (test-jobs, build-jobs, ...).
+    job_names: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -87,6 +89,11 @@ def _claim_types(env: Mapping[str, str], name: str) -> frozenset[str]:
     return names
 
 
+def _patterns(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    raw = env.get(f"INPUT_{name}", "")
+    return tuple(part.strip() for part in raw.replace("\n", ",").split(",") if part.strip())
+
+
 def read_inputs(env: Mapping[str, str]) -> ActionInputs:
     token = env.get("INPUT_GITHUB_TOKEN", "").strip()
     if not token:
@@ -98,6 +105,15 @@ def read_inputs(env: Mapping[str, str]) -> ActionInputs:
         fail_on_contradiction=_flag(env, "FAIL_ON_CONTRADICTION", False),
         sweep_days=_number(env, "SWEEP_DAYS", 30, 1, 90),
         ignore_claims=_claim_types(env, "IGNORE_CLAIMS"),
+        job_names={
+            claim_type: patterns
+            for claim_type, name in (
+                ("TESTS_PASS", "TEST_JOBS"),
+                ("BUILD_OK", "BUILD_JOBS"),
+                ("LINT_OK", "LINT_JOBS"),
+            )
+            if (patterns := _patterns(env, name))
+        },
     )
 
 

@@ -186,3 +186,21 @@ def test_every_reason_a_check_can_give_has_words():
             if not (guard and result == "VERIFIED"):
                 shown.add(reason)
     assert shown - set(GUARD_TEXT) - set(REASON_TEXT) == set()
+
+
+def test_failed_jobs_are_named_when_no_job_matched(fake_github):
+    gate = {
+        "/repos/Octo/App/commits/c1/check-runs": {
+            "total_count": 1,
+            "check_runs": [
+                {"id": 9, "name": "gate", "status": "completed", "conclusion": "failure"}
+            ],
+        },
+        "/repos/Octo/App/pulls/7": {
+            **fake_github.BASE_ROUTES["/repos/Octo/App/pulls/7"],
+            "body": "All tests pass.",
+        },
+    }
+    client = GitHubClient(transport=httpx.MockTransport(fake_github(gate)), sleep=lambda _s: None)
+    report = check_pull_request(PullRequestRef("Octo", "App", 7), GitHubSource(client), now=NOW)
+    assert "another CI job failed (gate)" in to_markdown(report)

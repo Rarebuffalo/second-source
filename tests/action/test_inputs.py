@@ -99,3 +99,10 @@ def test_claim_types_can_be_switched_off():
     assert inputs.ignore_claims == {"LINT_OK", "DOCS_UPDATED"}
     with pytest.raises(InputError, match="unknown claim types"):
         read_inputs({"INPUT_GITHUB_TOKEN": "t", "INPUT_IGNORE_CLAIMS": "LINT, MERGE_HOLDS"})
+
+
+def test_ci_job_names_can_be_declared():
+    inputs = read_inputs(
+        {"INPUT_GITHUB_TOKEN": "t", "INPUT_TEST_JOBS": "ci, gate*\n", "INPUT_LINT_JOBS": ""}
+    )
+    assert inputs.job_names == {"TESTS_PASS": ("ci", "gate*")}

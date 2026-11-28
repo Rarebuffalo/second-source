@@ -30,6 +30,15 @@ inputs:
   ignore-claims:
     description: Claim types to switch off, comma-separated (TESTS_PASS, BUILD_OK, LINT_OK, TESTS_ADDED, DOCS_UPDATED, FIXES_ISSUE, DEPLOYED). They are neither checked nor shown.
     default: ""
+  test-jobs:
+    description: CI job names that run your tests, comma-separated; shell wildcards allowed (for example "ci, gate*"). Adds to the names Second Source recognises on its own.
+    default: ""
+  build-jobs:
+    description: CI job names that build your project, comma-separated; wildcards allowed.
+    default: ""
+  lint-jobs:
+    description: CI job names that lint or type-check, comma-separated; wildcards allowed.
+    default: ""
   sweep-days:
     description: How far back (in days) the scheduled sweep re-checks agent pull requests.
     default: "30"
@@ -73,6 +82,9 @@ runs:
         INPUT_FAIL_ON_CONTRADICTION: ${{ inputs.fail-on-contradiction }}
         INPUT_SWEEP_DAYS: ${{ inputs.sweep-days }}
         INPUT_IGNORE_CLAIMS: ${{ inputs.ignore-claims }}
+        INPUT_TEST_JOBS: ${{ inputs.test-jobs }}
+        INPUT_BUILD_JOBS: ${{ inputs.build-jobs }}
+        INPUT_LINT_JOBS: ${{ inputs.lint-jobs }}
       run: >-
         uv run --no-sync --frozen --project "$GITHUB_ACTION_PATH"
         python -m second_source.cli.main action

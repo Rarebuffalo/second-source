@@ -18,7 +18,7 @@ they decide a check's conclusion. Low-confidence claims are shown, marked as suc
 
 | Claim | Example wording | Verified when | Contradicted when |
 |---|---|---|---|
-| Tests pass (`TESTS_PASS`) | "All tests pass", "✅ `pytest`" | Every CI test job on the claim's commit passed | A test job failed on that commit (and on the final head, if the PR gained commits) |
+| Tests pass (`TESTS_PASS`) | "All tests pass", "✅ `pytest`" | Every CI test job on the claim's commit passed (a job named like a test job, or one listed in the Action's `test-jobs`) | A test job failed on that commit (and on the final head, if the PR gained commits) |
 | Build succeeds (`BUILD_OK`) | "Build succeeds" | Every CI build job passed | A build job failed |
 | Lint passes (`LINT_OK`) | "Lint passes", "no ESLint warnings" | Every CI lint, format or type-check job passed | A lint job failed |
 | Tests added (`TESTS_ADDED`) | "Added unit tests for the parser" | Test files changed | Never: tests can live inside code files |
@@ -119,6 +119,7 @@ Reports show reasons in words; the JSON output keeps the codes.
 | `NO_DEPLOYMENT_RECORDS` | no deployment of this commit was found |
 | `NO_FILE_LIST` | the changed files could not be read |
 | `NO_MATCHING_CI_JOBS` | CI ran, but no job matched this claim |
+| `UNMATCHED_JOB_FAILED` | no CI job matched this claim, and another CI job failed (the report names the failed jobs) |
 | `NO_MERGE_TIME` | GitHub gave no merge time |
 | `NO_PR_STATE` | the PR's state could not be read |
 | `PR_NOT_MERGED` | the PR was closed without merging |

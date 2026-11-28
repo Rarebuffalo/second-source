@@ -2,7 +2,7 @@
 # One passing job plus several skipped ones still verifies "tests pass"; say so. (Skipped means
 # conclusion skipped or neutral; a job skipped by an `if:` reports success to branch protection.)
 id: coding.matching_jobs_caution
-version: 1.0.0
+version: 1.1.0
 kind: state
 role: guard
 required: false
@@ -14,7 +14,7 @@ evidence:
 derive:
   start: "has(claim.attributes.ref) ? claim.attributes.ref : ''"
   final: "has(claim.attributes.final_ref) ? claim.attributes.final_ref : start"
-  skipped: "checks.filter(c, c.ref == final && job_matches(claim.type, c.name) && c.status == 'completed' && has(c.conclusion) && c.conclusion in ['skipped', 'neutral'])"
+  skipped: "checks.filter(c, c.ref == final && (job_matches(claim.type, c.name) || (has(c.declared_for) && claim.type in c.declared_for)) && c.status == 'completed' && has(c.conclusion) && c.conclusion in ['skipped', 'neutral'])"
   skipped_count: "size(skipped)"
 outcomes:
   - {when: "skipped_count > 0", result: UNVERIFIABLE, reason: MATCHING_JOB_SKIPPED}

@@ -69,6 +69,9 @@ never needs its code; see [Why `pull_request_target` is safe here](#why-pull_req
 | `wait-minutes` | `10` | How long a run waits for CI before publishing (0 to 60). Use `0` on private repositories to save Actions minutes; the check then updates when CI finishes. |
 | `only-agents` | `true` | Skip pull requests with no detected coding agent, so human pull requests are never checked. |
 | `fail-on-contradiction` | `false` | Make a contradicted claim fail the check. By default it is advice and never blocks a merge. |
+| `test-jobs` | `""` | CI job names that run your tests, comma-separated, with shell wildcards (for example `ci, gate*`). Use it when your test job's name does not say "test"; the names Second Source recognises on its own still count. |
+| `build-jobs` | `""` | The same, for jobs that build your project. |
+| `lint-jobs` | `""` | The same, for jobs that lint, format-check or type-check. |
 | `sweep-days` | `30` | How far back, in days, the daily run re-checks agent pull requests. |
 | `ignore-claims` | `""` | Claim types to switch off, comma-separated: `TESTS_PASS`, `BUILD_OK`, `LINT_OK`, `TESTS_ADDED`, `DOCS_UPDATED`, `FIXES_ISSUE`, `DEPLOYED`. They are neither checked nor shown. An unknown name fails the run. |
 

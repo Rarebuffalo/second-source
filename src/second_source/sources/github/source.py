@@ -12,7 +12,7 @@ stale. Stale types make checks return UNVERIFIABLE, never CONTRADICTED.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -127,6 +127,7 @@ class GitHubSource:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         own_workflow_path: str | None = None,
+        job_names: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         """``own_workflow_path`` (the Action passes its workflow file, for example
         ``.github/workflows/second-source.yml``): runs of that workflow, and their check runs,
@@ -135,6 +136,8 @@ class GitHubSource:
         self._clock = clock
         self._left_out: dict[str, int] = {}  # per fetch_evidence call: references not fetched
         self._own_workflow_path = own_workflow_path
+        # Claim type -> CI job name patterns the repository declared (Action inputs).
+        self._job_names = dict(job_names or {})
         self._own_suites: set[int] = set()
         # PR files, shared by the changed_file and revert fetchers within one fetch_evidence
         # call. Reset on every call: the Action re-checks a PR after new commits.
@@ -254,13 +257,14 @@ class GitHubSource:
                 f"{self._base(loaded)}/commits/{ref}/check-runs", {"filter": "latest"}
             )
             records.extend(
-                mappers.check_run_evidence(run, ref, now)
+                mappers.check_run_evidence(run, ref, now, self._job_names)
                 for run in runs
                 if (run.get("check_suite") or {}).get("id") not in self._own_suites
             )
             combined = self.client.get(f"{self._base(loaded)}/commits/{ref}/status")
             records.extend(
-                mappers.status_evidence(status, ref, now) for status in combined.get("statuses", [])
+                mappers.status_evidence(status, ref, now, self._job_names)
+                for status in combined.get("statuses", [])
             )
         return records
 
