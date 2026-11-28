@@ -113,3 +113,12 @@ def test_declared_job_patterns_are_capped():
         read_inputs({"INPUT_GITHUB_TOKEN": "t", "INPUT_TEST_JOBS": ",".join("j" * 21)})
     with pytest.raises(InputError, match="longer than 100"):
         read_inputs({"INPUT_GITHUB_TOKEN": "t", "INPUT_BUILD_JOBS": "b" * 101})
+
+
+def test_the_record_comment_needs_the_default_token():
+    # Record comment review 1, M4: another token posts as another account and starts workflows.
+    base = {"INPUT_GITHUB_TOKEN": "t"}
+    assert read_inputs(base).comment is True
+    assert read_inputs({**base, "SECOND_SOURCE_DEFAULT_TOKEN": "true"}).comment is True
+    assert read_inputs({**base, "SECOND_SOURCE_DEFAULT_TOKEN": "false"}).comment is False
+    assert read_inputs({**base, "INPUT_COMMENT": "false"}).comment is False

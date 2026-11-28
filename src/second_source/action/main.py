@@ -16,7 +16,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TextIO
 
@@ -27,6 +27,7 @@ from second_source.action.publish import (
     Outcome,
     outcome_for,
     publish_check_run,
+    publish_check_run_status,
     write_job_summary,
 )
 from second_source.action.record import publish_comment
@@ -39,6 +40,9 @@ from second_source.sources.github.urls import PullRequestRef
 
 EXIT_OK = 0
 EXIT_BAD_INPUT = 2
+# A new record comment only on a PR open or closed within this window, at most this many a run.
+RECENT_FOR_NEW_COMMENT = timedelta(days=7)
+MAX_NEW_COMMENTS = 20
 
 
 def run_action(
@@ -126,6 +130,7 @@ class ActionRun:
     clock: Callable[[], float]
     out: TextIO
     own_workflow_path: str | None = None
+    comments_created: int = 0  # new record comments this run (each notifies subscribers)
 
     def targets(self, repository: str) -> tuple[list[PullRequestRef], float]:
         """Which PRs to check, and how long to wait for CI on each."""
@@ -200,17 +205,38 @@ class ActionRun:
             first=report,
         )
         final = outcome(report)
-        publish_check_run(self.client, report, final)
-        if self.inputs.comment:
-            try:
-                publish_comment(self.client, report, final, now=self.now())
-            except RateLimited:
-                raise
-            except GitHubError as error:
-                # The check run is published; a missing permission (issues: write) or a locked
-                # conversation must not fail the run.
-                print(
-                    f"::warning::{ref}: could not write the record comment ({error})", file=self.out
-                )
+        _run_id, published = publish_check_run_status(self.client, report, final)
+        # Only a report the check run accepted goes into the comment: the check run's time
+        # decides which of two concurrent runs is newer (record comment review 1, M2).
+        if self.inputs.comment and published:
+            self.write_comment(ref, report, final)
         write_job_summary(self.summary_path, report, final)
         print(f"{ref}: {final.title}", file=self.out)
+
+    def write_comment(self, ref: PullRequestRef, report: PullRequestReport, final: Outcome) -> None:
+        """Write the record comment. A new one only on a recent PR and within the run's cap, so
+        the first daily run after an upgrade does not post on hundreds of old PRs (record
+        comment review 1, M5); edits are always allowed. Never fails the run."""
+        now = self.now()
+        closed = report.episode.closed_at
+        recent = closed is None or now - closed <= RECENT_FOR_NEW_COMMENT
+        allow_create = recent and self.comments_created < MAX_NEW_COMMENTS
+
+        def created() -> None:
+            self.comments_created += 1
+
+        try:
+            publish_comment(
+                self.client, report, final, now=now, allow_create=allow_create, on_create=created
+            )
+        except RateLimited:
+            raise
+        except GitHubError as error:
+            # The check run is published; a missing permission (issues: write) or a locked
+            # conversation must not fail the run.
+            print(f"::warning::{ref}: could not write the record comment ({error})", file=self.out)
+        except Exception as error:  # noqa: BLE001 - an unexpected response must not end the run
+            print(
+                f"::warning::{ref}: could not write the record comment ({type(error).__name__})",
+                file=self.out,
+            )

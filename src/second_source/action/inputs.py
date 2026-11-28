@@ -118,7 +118,10 @@ def read_inputs(env: Mapping[str, str]) -> ActionInputs:
         fail_on_contradiction=_flag(env, "FAIL_ON_CONTRADICTION", False),
         sweep_days=_number(env, "SWEEP_DAYS", 30, 1, 90),
         ignore_claims=_claim_types(env, "IGNORE_CLAIMS"),
-        comment=_flag(env, "COMMENT", True),
+        # Only with the default GITHUB_TOKEN: another token posts as another account (so the
+        # comment would never be found again) and its events start workflows (review 1, M4).
+        comment=_flag(env, "COMMENT", True)
+        and env.get("SECOND_SOURCE_DEFAULT_TOKEN", "true").strip().lower() != "false",
         job_names={
             claim_type: patterns
             for claim_type, name in (

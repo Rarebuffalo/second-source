@@ -134,14 +134,29 @@ writes one comment per agent pull request:
   of the evidence they came from (CI job names and conclusions, changed paths and counts, issue
   states; never code). Most records are 1 to 5 KB.
 
-The comment is written once a verdict is settled, only on pull requests with a claim the agent
-wrote, and edited in place afterwards; a run that changes nothing does not edit it. Without
-`issues: write`, or on a locked conversation, the run warns and the check run is still
-published. Set `comment: false` to switch it off.
+When it is written:
+
+- Once a verdict on a claim the agent wrote is settled; never while waiting for CI. A
+  `/second-source recheck`, or `only-agents: false`, can also comment on a human's pull
+  request.
+- A new comment only on a pull request that is open or was closed in the last 7 days, and at
+  most 20 new comments a run, so the first daily run after an upgrade does not notify the
+  subscribers of hundreds of old pull requests. Existing comments are always kept up to date.
+- Afterwards it is edited in place. A run that changes nothing it shows does not edit it; the
+  line "For commit …" says which commit the result is for. When the pull request changes and
+  no new result is settled yet (CI still running, or the claims were removed), the comment
+  says at the top that it is out of date.
+- Only with the default `github-token`. Another token posts as another account and its
+  comments start workflows, so the comment is switched off.
+
+Without `issues: write`, on a locked conversation, or on any other error, the run warns and
+the check run is still published. Deleting the comment does not stop it: it is written again
+on the next run. Set `comment: false` to switch it off.
 
 The record is not signed: anyone who can edit comments in the repository can change it, and
-its hash detects damage, not tampering. A later version will re-check a record against GitHub
-while GitHub still has the evidence, and say whether it matches.
+any workflow in the repository posts as the same `github-actions[bot]` account, so it could
+post a look-alike. Its hash detects damage, not tampering. A later version will re-check a
+record against GitHub while GitHub still has the evidence, and say whether it matches.
 
 ## Waiting for CI
 

@@ -155,7 +155,11 @@ class GitHubClient:
 
     # ---- internals ---------------------------------------------------------------------------
 
-    def _write(self, method: str, path: str, body: dict[str, Any], *, retry: bool) -> Any:
+    def delete(self, path: str) -> None:
+        """DELETE one resource (never retried: a repeated delete of a gone resource is a 404)."""
+        self._write("DELETE", path, None, retry=False)
+
+    def _write(self, method: str, path: str, body: dict[str, Any] | None, *, retry: bool) -> Any:
         """Send a write request (never cached) and return the JSON response, if any."""
         attempts = self._retries + 1 if retry else 1
         for attempt in range(attempts):
@@ -243,13 +247,15 @@ def _next_link(response: httpx.Response) -> str | None:
 
 
 def _is_rate_limited(response: httpx.Response) -> bool:
-    """GitHub signals rate limits with 403 or 429 plus specific headers."""
+    """GitHub signals rate limits with 403 or 429 plus specific headers; a secondary limit (too
+    many writes too fast) can come as a 403 that says so only in its message."""
     if response.status_code not in (403, 429):
         return False
     return (
         response.headers.get("x-ratelimit-remaining") == "0"
         or "retry-after" in response.headers
         or response.status_code == 429
+        or "secondary rate limit" in response.text.lower()
     )
 
 

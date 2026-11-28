@@ -57,17 +57,38 @@ def test_the_record_round_trips_and_holds_verdicts_and_evidence(fake_github):
     assert body.count("-->") == 2
 
 
+def wrapped(encoded, before="text"):
+    return f"{before}\n{record.RECORD_START}{encoded}{record.RECORD_END}"
+
+
+GOOD = {"format": record.RECORD_FORMAT, "report": {}, "evidence": []}
+
+
 def test_a_damaged_or_hostile_record_is_refused():
+    # Record comment review 1, M6: never an exception, only a valid record or None.
     assert record.decode_record("no record here") is None
+    assert record.decode_record(wrapped(record.encode_record(GOOD))) == GOOD
     bomb = record.encode_record({"x": "a" * (record.MAX_RECORD + 10)})
-    assert record.decode_record(f"{record.RECORD_START}{bomb}{record.RECORD_END}") is None
-    good = record.encode_record({"format": record.RECORD_FORMAT})
-    digest, packed = good.split(" ")
-    tampered = f"{record.RECORD_START}{'sha256:' + '0' * 64} {packed}{record.RECORD_END}"
-    assert record.decode_record(tampered) is None
-    assert record.decode_record(f"{record.RECORD_START}{good}{record.RECORD_END}") == {
-        "format": record.RECORD_FORMAT
-    }
+    assert record.decode_record(wrapped(bomb)) is None
+    _digest, packed = record.encode_record(GOOD).split(" ")
+    assert record.decode_record(wrapped("sha256:" + "0" * 64 + " " + packed)) is None
+    # Not the last line, or present twice: a forged record placed earlier is never read.
+    forged = record.encode_record({**GOOD, "report": {"forged": True}})
+    assert record.decode_record(wrapped(record.encode_record(GOOD)) + "\nmore") is None
+    assert record.decode_record(wrapped(record.encode_record(GOOD), wrapped(forged))) is None
+    # Valid hash, hostile content: not JSON, nested deep, or not a record.
+    import base64
+    import hashlib
+    import zlib
+
+    def raw(data):
+        packed = base64.urlsafe_b64encode(zlib.compress(data)).decode()
+        return wrapped(f"sha256:{hashlib.sha256(data).hexdigest()} {packed}")
+
+    assert record.decode_record(raw(b"\xff not json")) is None
+    assert record.decode_record(raw(b"[" * 200_000)) is None
+    assert record.decode_record(raw(b'{"format": "other"}')) is None
+    assert record.decode_record(raw(b'["not", "a", "dict"]')) is None
 
 
 def test_the_comment_is_created_once_then_edited_in_place(fake_github):
@@ -124,7 +145,85 @@ def test_no_comment_while_waiting_or_without_claims(fake_github):
 
 def test_an_oversized_record_keeps_the_readable_part(fake_github, monkeypatch):
     _, _, report = setup(fake_github)
-    monkeypatch.setattr(record, "MAX_COMMENT", 3_000)
+    monkeypatch.setattr(record, "MAX_COMMENT_BYTES", 1_500)
     body = record.comment_body(report, DONE)
-    assert len(body) <= 3_000 and "too large to keep here" in body
+    assert len(body.encode()) <= 1_500 and "too large to keep here" in body
     assert record.decode_record(body) is None
+    # Cut at a line end only: every backtick fence that opens on a line closes on it.
+    for line in body.splitlines():
+        assert line.count("`") % 2 == 0, line
+
+
+def test_a_cut_never_leaves_attacker_text_outside_a_code_span():
+    # Record comment review 1, M1: a cut inside a span made "@octocat" and images live.
+    row = "| ? | Tests pass | unverifiable | x | body: ` @octocat ![t](https://e.example/p.png) ` |"
+    text = "\n".join([row] * 50)
+    kept = record._cut_at_lines(text, len(row) * 10 + 37)
+    assert kept.endswith("|") and all(line == row for line in kept.splitlines())
+
+
+def test_a_stale_comment_says_it_is_out_of_date(fake_github):
+    # Record comment review 1, M3: a new commit still in CI, or claims removed.
+    comments, client, report = setup(fake_github)
+    shown = record.comment_body(report, DONE).replace(
+        NOW.isoformat(), (NOW - timedelta(hours=1)).isoformat(), 1
+    )
+    comments, client, report = setup(fake_github, [ours(shown)])
+    waiting = Outcome("in_progress", None, "Waiting for CI")
+    assert record.publish_comment(client, report, waiting, now=NOW) == 5
+    ((method, _path, sent),) = comments.writes
+    assert method == "PATCH" and "**Out of date.**" in sent["body"]
+    assert sent["body"].startswith(record.COMMENT_MARKER)
+    assert sent["body"].count("**Out of date.**") == 1
+    # Marking it again changes nothing, so nothing is written.
+    comments, client, report = setup(fake_github, [ours(sent["body"])])
+    record.publish_comment(client, report, waiting, now=NOW)
+    assert comments.writes == []
+    # A settled result replaces the note.
+    comments, client, report = setup(fake_github, [ours(sent["body"])])
+    record.publish_comment(client, report, DONE, now=NOW)
+    ((_method, _path, fresh),) = comments.writes
+    assert "Out of date" not in fresh["body"]
+
+
+def test_a_new_commit_with_the_same_verdicts_updates_the_record(fake_github):
+    comments, client, report = setup(fake_github)
+    shown = record.comment_body(report, DONE).replace(f"`{report.head_sha[:7]}`", "`0000000`")
+    comments, client, report = setup(fake_github, [ours(shown)])
+    record.publish_comment(client, report, DONE, now=NOW + timedelta(minutes=1))
+    assert [w[0] for w in comments.writes] == ["PATCH"]
+
+
+def test_no_new_comment_when_creation_is_not_allowed(fake_github):
+    comments, client, report = setup(fake_github)
+    created = []
+    assert record.publish_comment(client, report, DONE, now=NOW, allow_create=False) is None
+    assert comments.writes == []
+    record.publish_comment(client, report, DONE, now=NOW, on_create=lambda: created.append(1))
+    assert created == [1]
+
+
+def test_a_second_concurrent_comment_deletes_itself(fake_github):
+    # Record comment review 1, L1: two runs that both found no comment both post one.
+    class Racing(Comments):
+        def __call__(self, request):
+            if request.method == "DELETE":
+                self.writes.append(("DELETE", request.url.path, None))
+                return httpx.Response(204)
+            if request.method == "POST":
+                self.writes.append(("POST", request.url.path, json.loads(request.content)))
+                self.existing = [
+                    ours("<!-- second-source:comment x -->", 3),
+                    ours("<!-- second-source:comment y -->", 91),
+                ]
+                return httpx.Response(201, json={"id": 91})
+            return super().__call__(request)
+
+    racing = Racing(fake_github())
+    client = GitHubClient(transport=httpx.MockTransport(racing), sleep=lambda _s: None)
+    report = check_pull_request(REF, GitHubSource(client, clock=lambda: NOW), now=NOW)
+    assert record.publish_comment(client, report, DONE, now=NOW) == 3
+    assert [(m, p) for m, p, _b in racing.writes] == [
+        ("POST", COMMENTS),
+        ("DELETE", "/repos/Octo/App/issues/comments/91"),
+    ]

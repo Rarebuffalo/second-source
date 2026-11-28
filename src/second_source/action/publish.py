@@ -119,7 +119,9 @@ def summary_markdown(report: PullRequestReport) -> str:
             "below with care.\n\n" + text
         )
     if len(text) > MAX_SUMMARY:
-        text = text[:MAX_SUMMARY] + "\n\n_(truncated)_"
+        # Cut at a line end: a code span never spans lines, so PR text never escapes one
+        # (record comment review 1, M1).
+        text = text[: text.rfind("\n", 0, MAX_SUMMARY) + 1] + "\n_(truncated)_"
     return text
 
 
@@ -140,7 +142,19 @@ def publish_check_run(
     *,
     now: datetime | None = None,
 ) -> int:
-    """Create or update the check run on the PR's head commit; return its id.
+    """Create or update the check run on the PR's head commit; return its id."""
+    return publish_check_run_status(client, report, outcome, now=now)[0]
+
+
+def publish_check_run_status(
+    client: GitHubClient,
+    report: PullRequestReport,
+    outcome: Outcome,
+    *,
+    now: datetime | None = None,
+) -> tuple[int, bool]:
+    """Create or update the check run; return its id and whether this report was published
+    (False when a newer report is already shown, so the caller writes nothing else either).
 
     Several runs can work on one PR at once (a PR event still waiting for CI, the run that CI's
     completion triggered, the daily sweep). Each check run records when its report was made, in
@@ -170,11 +184,11 @@ def publish_check_run(
         # A time in the future cannot be a real report; it would freeze the check forever.
         latest_possible = (now or datetime.now(UTC)) + CLOCK_SKEW
         if shown is not None and report.checked_at < shown <= latest_possible:
-            return run_id  # a newer report is already shown
+            return run_id, False  # a newer report is already shown
         client.patch(f"{base}/check-runs/{run_id}", body)
-        return run_id
+        return run_id, True
     created = client.post(f"{base}/check-runs", {**body, "head_sha": report.head_sha})
-    return int(created["id"])
+    return int(created["id"]), True
 
 
 def write_job_summary(path: Path | None, report: PullRequestReport, outcome: Outcome) -> None:

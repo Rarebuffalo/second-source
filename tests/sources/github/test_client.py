@@ -114,6 +114,8 @@ def test_404_raises_not_found():
         httpx.Response(403, headers={"x-ratelimit-remaining": "0"}),
         httpx.Response(403, headers={"retry-after": "60"}),
         httpx.Response(429),
+        # A secondary limit can say so only in its message (record comment review 1, M5).
+        httpx.Response(403, json={"message": "You have exceeded a secondary rate limit."}),
     ],
 )
 def test_rate_limits_are_detected(response):

@@ -2,7 +2,7 @@
 
 import io
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -297,3 +297,50 @@ def test_a_refused_comment_warns_and_keeps_the_check_run(fake_github, tmp_path):
     assert code == EXIT_OK
     assert ("POST", "/repos/Octo/App/check-runs") in recorder.paths()
     assert "::warning::Octo/App#7: could not write the record comment" in out
+
+
+def test_no_comment_when_the_check_run_already_shows_a_newer_report(fake_github, tmp_path):
+    # Record comment review 1, M2: the check run decides which of two runs is newer.
+    class NewerShown(Recorder):
+        def __call__(self, request):
+            if request.url.path == "/repos/Octo/App/commits/c2/check-runs":
+                newer = {
+                    "id": 5,
+                    "app": {"slug": "github-actions"},
+                    "external_id": (NOW + timedelta(minutes=1)).isoformat(),
+                }
+                return httpx.Response(200, json={"total_count": 1, "check_runs": [newer]})
+            return super().__call__(request)
+
+    recorder = NewerShown(fake_github())
+    run(tmp_path, recorder, "pull_request", OPENED, comment="true")
+    assert recorder.writes == []
+
+
+def test_no_new_comment_on_a_pr_closed_long_ago(fake_github, tmp_path):
+    # Record comment review 1, M5: the first sweep after an upgrade must not post on old PRs.
+    from second_source.action import main
+
+    recorder = Recorder(fake_github())
+    later = NOW + main.RECENT_FOR_NEW_COMMENT + timedelta(days=1)
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(OPENED))
+    env = {
+        "GITHUB_REPOSITORY": "Octo/App",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_EVENT_PATH": str(event_file),
+        "INPUT_GITHUB_TOKEN": "token",
+        "INPUT_WAIT_MINUTES": "0",
+    }
+    run_action(
+        env,
+        client_factory=lambda token: GitHubClient(
+            token, transport=httpx.MockTransport(recorder), sleep=lambda _s: None
+        ),
+        now=lambda: later,
+        sleep=lambda _s: None,
+        clock=lambda: 0.0,
+        out=io.StringIO(),
+    )
+    assert ("POST", "/repos/Octo/App/check-runs") in recorder.paths()
+    assert ("POST", "/repos/Octo/App/issues/7/comments") not in recorder.paths()
