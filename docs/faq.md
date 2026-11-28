@@ -38,8 +38,11 @@ first; [Accuracy](accuracy.md) describes where it is strong and where it is not.
 
 CI tells you whether jobs passed now. Second Source ties each claim to the commit it was made on,
 keeps watching after the merge (did the issue stay closed, was the change reverted), notices
-when a pull request weakens its own tests, and records the evidence while it still exists;
-GitHub deletes old CI runs.
+when a pull request weakens its own tests, and checks the evidence while it still exists:
+since October 2026, GitHub deletes check runs, workflow runs and commit statuses after 90 days
+by default, at most 90 days on public repositories and 400 on private ones
+([GitHub changelog](https://github.blog/changelog/2026-10-01-actions-retention-now-covers-checks-runs-and-statuses/)).
+Pull request text, comments and commits are kept.
 
 ## Can I add my own checks or claim types?
 

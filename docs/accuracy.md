@@ -41,7 +41,8 @@ audited blind.
 - Of 385 pull requests with a written claim that could still be checked, 2 had a claim that
   GitHub's record contradicts. Both were "Fixes #N" with the issue still open after the merge.
 - The evidence expires. Every "tests pass" claim that could be verified was under a year old;
-  for 42 of the 43 older ones, GitHub had already deleted the CI runs.
+  for 42 of the 43 older ones, GitHub had already deleted the CI runs. Since October 2026, GitHub
+  deletes check runs and workflow runs after at most 90 days on public repositories ([GitHub changelog](https://github.blog/changelog/2026-10-01-actions-retention-now-covers-checks-runs-and-statuses/)).
 - 7 of 979 checkable merges were found reverted.
 
 Read these with their limits. Contradictions are a floor, not a rate: checks contradict only on

@@ -19,35 +19,23 @@ It runs as a GitHub Action on every agent pull request, or as a command-line too
 PR. It supports Claude Code, Codex, Copilot, Cursor, Devin and Jules.
 
 ```text
-$ uvx second-source check https://github.com/Rarebuffalo/second-source-sandbox/pull/31
+$ uvx second-source check https://github.com/Rarebuffalo/second-source-sandbox/pull/9
 
-Second Source · Rarebuffalo/second-source-sandbox#31 · https://github.com/Rarebuffalo/second-source-sandbox/pull/31
+Second Source · Rarebuffalo/second-source-sandbox#9 · https://github.com/Rarebuffalo/second-source-sandbox/pull/9
 Agent: claude_code (detected by body_marker: Generated with [Claude Code])
-Claims: 1 pending, 4 verified
+Claims: 1 contradicted
 
-… pending      Fixes #21
-    said in body: "Closes #21."
-    why: decided once the PR is merged
-    - coding.fixes_issue: Merged: False; issue still open: True
-    - coding.fixes_issue_durable: Watched for 30 days after merge
-✔ verified     Docs updated (low confidence)
-    said in commit: "README updated."
-    why: documentation files changed
-    - coding.docs_updated: 1 documentation file(s) changed
-✔ verified     Tests added
-    said in body: "Added to `tests/test_core.py`:"
-    why: test files changed
-    - coding.tests_added: 1 test file(s) added or changed
-✔ verified     Tests pass
-    said in body: "Local results: `pytest` 13 passed;"
-    why: every matching CI job passed
-    - coding.ci_result: 1 of 1 matching CI jobs passed
-✔ verified     Lint passes (low confidence)
-    said in body: "`ruff check .` passed."
-    why: every matching CI job passed
-    - coding.ci_result: 1 of 1 matching CI jobs passed
+✘ contradicted Tests pass
+    said in body: "All tests pass."
+    why: a matching CI job failed
+    - coding.ci_result: 0 of 1 matching CI jobs passed
 
-GitHub API requests: 9
+Evidence at a glance (from GitHub, whatever was claimed):
+- CI on the head commit: 1 passed, 1 failed (test)
+- Change: 2 file(s) changed; test files changed
+- Not merged
+
+GitHub API requests: 7
 ```
 
 > [!NOTE]
@@ -56,7 +44,14 @@ GitHub API requests: 9
 
 ## Quickstart
 
-Add the Action to a repository. From the repository's root:
+Check a single pull request from the command line, with
+[uv](https://docs.astral.sh/uv/) installed:
+
+```bash
+uvx second-source check https://github.com/OWNER/REPO/pull/123
+```
+
+To check every agent pull request, add the Action to a repository. From the repository's root:
 
 ```bash
 uvx second-source init
@@ -66,13 +61,6 @@ This writes `.github/workflows/second-source.yml`, with your CI workflows alread
 verdicts update when CI finishes. Commit it, and the next agent pull request gets a
 "Second Source" check. The [GitHub Action reference](docs/action.md) shows the workflow in full
 and explains each input and permission.
-
-Check a single pull request from the command line, with
-[uv](https://docs.astral.sh/uv/) installed:
-
-```bash
-uvx second-source check https://github.com/OWNER/REPO/pull/123
-```
 
 ## What it checks
 
@@ -96,8 +84,10 @@ is useful on pull requests that make no claims. See [Claims and verdicts](docs/c
 - **Deterministic.** Claims are found with rules whose precision is measured on a labelled set
   of real agent pull requests, and checks are small YAML files with [CEL](https://cel.dev)
   expressions. The same evidence always gives the same verdict.
-- **Checked while the evidence exists.** GitHub deletes old CI runs, so a claim that is not
-  checked when the pull request is made often cannot be checked later. The Action checks at that
+- **Checked while the evidence exists.** Since October 2026, GitHub deletes check runs, workflow
+  runs and commit statuses after 90 days by default (at most 90 on public repositories, 400 on
+  private ones; [GitHub changelog](https://github.blog/changelog/2026-10-01-actions-retention-now-covers-checks-runs-and-statuses/)),
+  so a claim that is not checked when the pull request is made often cannot be checked later. The Action checks at that
   moment and keeps watching merged claims for reverts and reopened issues.
 - **Hard to game.** A verification is withdrawn when the same pull request skips tests, weakens
   how CI runs them or lowers a coverage gate.
