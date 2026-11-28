@@ -162,14 +162,23 @@ def texts_from_pull(
 # ---- CI results ------------------------------------------------------------------------------
 
 
+# A matrix job is named after its job with the matrix values appended: "check (3.12, ubuntu)".
+_MATRIX_SUFFIX = re.compile(r"\s*\([^()]*\)$")
+
+
 def declared_job_types(name: str, job_names: Mapping[str, Sequence[str]]) -> list[str]:
     """Claim types the repository declared this CI job to cover (Action inputs such as
-    ``test-jobs: "ci, gate"``), matched case-insensitively with shell-style wildcards."""
+    ``test-jobs: "ci, gate"``), matched case-insensitively with shell-style wildcards.
+
+    A pattern matches the full name or, for a matrix job, the name without its matrix values:
+    ``check`` covers "check (3.12)". Found dogfooding: our own matrix job did not match.
+    """
     lowered = name.lower()
+    names = {lowered, _MATRIX_SUFFIX.sub("", lowered)}
     return sorted(
         claim_type
         for claim_type, patterns in job_names.items()
-        if any(fnmatch.fnmatchcase(lowered, pattern.lower()) for pattern in patterns)
+        if any(fnmatch.fnmatchcase(n, pattern.lower()) for pattern in patterns for n in names)
     )
 
 

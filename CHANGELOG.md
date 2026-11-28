@@ -10,7 +10,8 @@ writes for you.
 
 ### Added
 - `test-jobs`, `build-jobs` and `lint-jobs` Action inputs: declare CI jobs whose names do not
-  say "test", "build" or "lint" (shell wildcards, at most 20 patterns).
+  say "test", "build" or "lint" (shell wildcards, at most 20 patterns). A pattern also
+  covers a matrix job: `check` matches "check (3.12)".
 - A new unverifiable reason, "no CI job matched this claim, and another CI job failed"; the
   row names the failed jobs. Never a contradiction.
 - `second-source check` prints "Evidence at a glance", and its JSON has
@@ -26,6 +27,7 @@ writes for you.
 - `coding.ci_result` 2.0.0: re-scored benchmark runs do not compare it with 1.x verdicts.
 
 ### Fixed
+- `second-source init` no longer lists a workflow that runs only on tag pushes as CI.
 - Long runs of Unicode spaces no longer make claim extraction slow.
 
 ## [0.5.1] - 2026-11-27

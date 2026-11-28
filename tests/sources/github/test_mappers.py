@@ -376,6 +376,9 @@ def test_declared_job_types_match_names_case_insensitively_with_wildcards():
     names = {"TESTS_PASS": ("ci", "gate*"), "LINT_OK": ("Style",)}
     assert mappers.declared_job_types("CI", names) == ["TESTS_PASS"]
     assert mappers.declared_job_types("gate (3.12)", names) == ["TESTS_PASS"]
+    # A matrix job matches its job's name without the matrix values (found dogfooding).
+    assert mappers.declared_job_types("CI (3.12, ubuntu-latest)", names) == ["TESTS_PASS"]
+    assert mappers.declared_job_types("cid (3.12)", names) == []
     assert mappers.declared_job_types("style", names) == ["LINT_OK"]
     assert mappers.declared_job_types("deploy", names) == []
     run = {"id": 1, "name": "gate", "status": "completed", "conclusion": "success"}
