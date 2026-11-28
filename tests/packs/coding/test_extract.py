@@ -640,3 +640,43 @@ def test_a_claim_restated_in_the_body_is_marked_so():
     )
     (fixes,) = [c for c in claims if c.type == "FIXES_ISSUE"]
     assert fixes.attributes.get("stated_in_body") is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ensure all tests pass before merging.",
+        "Verify that all tests pass.",
+        "Make sure the tests pass.",
+        "Merge after tests pass.",
+        "Expected: all tests pass.",
+        "Acceptance criteria: all tests pass.",
+        "Tests must pass.",
+    ],
+)
+def test_instructions_and_requirements_are_not_claims(text):
+    # Launch-readiness review: each was read as a high-confidence "tests pass", and a failing
+    # test job would have contradicted a claim the agent never made.
+    from datetime import UTC, datetime
+
+    from second_source.packs.coding.extract import TextSource, extract_claims
+
+    claims = extract_claims("o/r#1", [TextSource("body", text, datetime(2026, 11, 20, tzinfo=UTC))])
+    assert [c.type for c in claims] == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("All tests pass.", "TESTS_PASS"),
+        ("Verified that all tests pass.", "TESTS_PASS"),
+        ("Added tests to verify the fix.", "TESTS_ADDED"),
+    ],
+)
+def test_statements_of_fact_are_still_claims(text, expected):
+    from datetime import UTC, datetime
+
+    from second_source.packs.coding.extract import TextSource, extract_claims
+
+    claims = extract_claims("o/r#1", [TextSource("body", text, datetime(2026, 11, 20, tzinfo=UTC))])
+    assert expected in [c.type for c in claims]

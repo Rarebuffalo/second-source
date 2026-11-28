@@ -266,8 +266,25 @@ _RELATIVE_CLAUSE = re.compile(r"^\s*which\b", re.IGNORECASE)
 _CONDITION = re.compile(r"\b(if|whether)\b")
 
 
+# Instructions and requirements are not statements of fact: "Ensure all tests pass before
+# merging", "Verify that all tests pass", "Merge after tests pass", "Expected: all tests pass",
+# "Acceptance criteria: all tests pass". Found by the launch-readiness review: each was read as
+# a high-confidence claim, and a failing test job would have contradicted it. An imperative at
+# the start of the clause (after any bullet or checkbox), or a requirement marker. Purpose
+# phrases are claims ("Added tests to verify the fix"), and so is a clause that only mentions
+# merging ("tests pass; visual testing is needed before merging"): the golden set showed both.
+_INSTRUCTION = re.compile(
+    r"^\W*(\[[ xX]\]\s*)?(please\s+)?"
+    r"(ensure|make\s+sure|verify|check\s+that|confirm\s+that|validate|merge|wait|run)\b"
+    r"|\b(must|expected\s*(result|behaviou?r|outcome)?\s*:|acceptance\s+criteri\w*|"
+    r"requirements?\s*:)"
+)
+
+
 def is_assertion(clause: str, *, conditions_allowed: bool = False) -> bool:
     if clause.rstrip().endswith("?") or _RELATIVE_CLAUSE.match(clause):
+        return False
+    if _INSTRUCTION.search(clause.lower()):
         return False
     lowered = _POSITIVE_NO.sub(" ", _QUOTED_TEXT.sub(" ", clause.lower()))
     if any(int(done) < int(total) for done, total in _COUNT.findall(lowered)):
