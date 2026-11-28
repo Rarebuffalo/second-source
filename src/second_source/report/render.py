@@ -184,7 +184,10 @@ class Row:
         if self.result is Result.PENDING and (self.claim_type, reason) in PENDING_TEXT:
             return PENDING_TEXT[(self.claim_type, reason)]
         if reason == "UNMATCHED_JOB_FAILED" and self.failed_jobs:
-            shown = ", ".join(self.failed_jobs[:5]) + (" …" if len(self.failed_jobs) > 5 else "")
+            # Job names can come from a fork PR's own workflow file: shown as code, so HTML,
+            # links and mentions in them stay inert (security review 1, M1).
+            names = [code_span(name[:80]) for name in self.failed_jobs[:5]]
+            shown = ", ".join(names) + (" …" if len(self.failed_jobs) > 5 else "")
             return f"{guard_text(reason)} ({shown})"
         return guard_text(reason)
 
@@ -364,7 +367,9 @@ def evidence_digest(report: PullRequestReport) -> list[str]:
             passed = sum(1 for j in jobs if j.get("conclusion") == "success")
             parts = [f"{passed} passed"]
             if failed:
-                shown = ", ".join(failed[:5]) + (" …" if len(failed) > 5 else "")
+                # Job names can come from a fork PR's workflow file: inert, as code.
+                shown = ", ".join(code_span(n[:80]) for n in failed[:5])
+                shown += " …" if len(failed) > 5 else ""
                 parts.append(f"{len(failed)} failed ({shown})")
             if running:
                 parts.append(f"{running} still running")

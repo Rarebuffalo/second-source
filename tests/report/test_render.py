@@ -203,4 +203,31 @@ def test_failed_jobs_are_named_when_no_job_matched(fake_github):
     }
     client = GitHubClient(transport=httpx.MockTransport(fake_github(gate)), sleep=lambda _s: None)
     report = check_pull_request(PullRequestRef("Octo", "App", 7), GitHubSource(client), now=NOW)
-    assert "another CI job failed (gate)" in to_markdown(report)
+    assert "another CI job failed (` gate `)" in to_markdown(report)
+
+
+def test_ci_job_names_are_shown_inert(fake_github):
+    # A fork PR's workflow file names its jobs; a name is untrusted text.
+    hostile = "<img src=x onerror=alert(1)> @org/team"
+    routes = {
+        "/repos/Octo/App/commits/c1/check-runs": {
+            "total_count": 1,
+            "check_runs": [
+                {"id": 9, "name": hostile, "status": "completed", "conclusion": "failure"}
+            ],
+        },
+        "/repos/Octo/App/pulls/7": {
+            **fake_github.BASE_ROUTES["/repos/Octo/App/pulls/7"],
+            "body": "All tests pass.",
+        },
+    }
+    client = GitHubClient(transport=httpx.MockTransport(fake_github(routes)), sleep=lambda _s: None)
+    report = check_pull_request(
+        PullRequestRef("Octo", "App", 7),
+        GitHubSource(client),
+        now=NOW,
+        extra_evidence=frozenset({"check_result"}),
+    )
+    markdown = to_markdown(report)
+    assert hostile in markdown  # shown...
+    assert "<img" not in markdown.replace(f"` {hostile} `", "")  # ...only inside code spans
