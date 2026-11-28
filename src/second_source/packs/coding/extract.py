@@ -82,7 +82,9 @@ _BOT_MARKERS = (
     (r"<!--\s*this is an auto-generated comment", r"<!--\s*end of auto-generated comment"),
     (r"<!--\s*cursor_summary", r"<!--\s*/cursor_summary"),
 )
-_HORIZONTAL_RUN = re.compile(r"[ \t\f\v\u00a0]{2,}")
+# Every whitespace character but the newline, Unicode spaces included (U+3000, U+2000-U+200A,
+# U+2028...): `\s` in the patterns matches all of them (focused review of 0.6, A1b).
+_HORIZONTAL_RUN = re.compile(r"[^\S\n]{2,}")
 _BLANK_LINES = re.compile(r"\n(?:[ \t]*\n){2,}")
 
 
@@ -269,15 +271,22 @@ _CONDITION = re.compile(r"\b(if|whether)\b")
 # Instructions and requirements are not statements of fact: "Ensure all tests pass before
 # merging", "Verify that all tests pass", "Merge after tests pass", "Expected: all tests pass",
 # "Acceptance criteria: all tests pass". Found by the launch-readiness review: each was read as
-# a high-confidence claim, and a failing test job would have contradicted it. An imperative at
-# the start of the clause (after any bullet or checkbox), or a requirement marker. Purpose
+# a high-confidence claim, and a failing test job would have contradicted it. Matched: an
+# imperative at the start of the clause, a requirement label at the start, or "must/should/has
+# to pass". Anchored and narrow (focused review of 0.6, A2-A4), so "Fixes #12: users must log
+# in twice", "Run-time errors fixed" and "Merge conflicts resolved" stay claims. Purpose
 # phrases are claims ("Added tests to verify the fix"), and so is a clause that only mentions
 # merging ("tests pass; visual testing is needed before merging"): the golden set showed both.
+# Bullets and checkboxes are stripped before this, so "- [x] Run tests: all pass" is lost too;
+# missing a claim is the safe direction.
 _INSTRUCTION = re.compile(
-    r"^\W*(\[[ xX]\]\s*)?(please\s+)?"
-    r"(ensure|make\s+sure|verify|check\s+that|confirm\s+that|validate|merge|wait|run)\b"
-    r"|\b(must|expected\s*(result|behaviou?r|outcome)?\s*:|acceptance\s+criteri\w*|"
-    r"requirements?\s*:)"
+    r"^\W*((please|kindly)\s+)?"
+    r"(ensure|make\s+sure|verify|check|confirm|validate|merge(?!\s+conflicts?\b)|wait|run)"
+    r"(?=\s)(?!\s*[:\uff1a])"
+    r"|^\W*(expected(\s+(result|behaviou?r|outcome))?|requirements?)\s*[:\uff1a]"
+    r"|\bacceptance\s+criteri\w*"
+    r"|\b(must|should|need\s+to|needs\s+to|has\s+to|have\s+to)\s+(all\s+)?(still\s+)?"
+    r"(pass|succeed|be\s+green)\b"
 )
 
 

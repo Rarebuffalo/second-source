@@ -106,3 +106,10 @@ def test_ci_job_names_can_be_declared():
         {"INPUT_GITHUB_TOKEN": "t", "INPUT_TEST_JOBS": "ci, gate*\n", "INPUT_LINT_JOBS": ""}
     )
     assert inputs.job_names == {"TESTS_PASS": ("ci", "gate*")}
+
+
+def test_declared_job_patterns_are_capped():
+    with pytest.raises(InputError, match="more than 20 patterns"):
+        read_inputs({"INPUT_GITHUB_TOKEN": "t", "INPUT_TEST_JOBS": ",".join("j" * 21)})
+    with pytest.raises(InputError, match="longer than 100"):
+        read_inputs({"INPUT_GITHUB_TOKEN": "t", "INPUT_BUILD_JOBS": "b" * 101})

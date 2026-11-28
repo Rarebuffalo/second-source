@@ -239,8 +239,9 @@ def workflow_run_evidence(run: Json, ref: str, observed_at: datetime) -> Evidenc
     )
 
 
-# Commit statuses use a different vocabulary than check runs; map them onto it.
-_STATUS_CONCLUSION = {"success": "success", "failure": "failure", "error": "failure"}
+# Commit statuses use a different vocabulary than check runs; map them onto it. "error" means the
+# CI system could not run, not that a test failed, so it is never a failure (focused review, B2).
+_STATUS_CONCLUSION = {"success": "success", "failure": "failure", "error": "startup_failure"}
 
 
 def status_evidence(

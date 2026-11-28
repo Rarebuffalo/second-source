@@ -798,3 +798,21 @@ def test_a_job_the_repository_declared_counts_as_a_test_job(engine):
     )
     result = verdict(engine, claim(TESTS_PASS, ref=SHA), [gate], hours=12)
     assert (result.result, result.reasons) == (Result.VERIFIED, ("ALL_MATCHING_CI_JOBS_PASSED",))
+
+
+def test_our_own_check_never_counts_even_under_a_wide_declared_pattern(engine):
+    # Focused review of 0.6, B1: with test-jobs "*", Second Source's own failed check matched
+    # and contradicted the claim on every re-check.
+    def declared(name, conclusion):
+        e = check_result(name, conclusion)
+        return Evidence(
+            e.record_type,
+            e.external_ref,
+            e.observed_at,
+            {**e.attributes, "declared_for": ["TESTS_PASS"]},
+            version=e.version,
+        )
+
+    evidence = [declared("Second Source", "failure"), declared("gate", "success")]
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), evidence, hours=12)
+    assert (result.result, result.reasons) == (Result.VERIFIED, ("ALL_MATCHING_CI_JOBS_PASSED",))

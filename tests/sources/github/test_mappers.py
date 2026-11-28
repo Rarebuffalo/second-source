@@ -159,7 +159,8 @@ def test_statuses_map_to_check_vocabulary_and_never_collide_with_check_runs():
     assert pending.external_ref == "c1/status:pytest"
     assert pending.attributes["status"] == "in_progress"
     assert "conclusion" not in pending.attributes
-    assert errored.attributes["conclusion"] == "failure"
+    # "error": the CI system could not run; never a failed test (focused review of 0.6, B2).
+    assert errored.attributes["conclusion"] == "startup_failure"
 
 
 # ---- files, issues, reverts, deployments -----------------------------------------------------

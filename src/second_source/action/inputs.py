@@ -89,9 +89,21 @@ def _claim_types(env: Mapping[str, str], name: str) -> frozenset[str]:
     return names
 
 
+_MAX_PATTERNS, _MAX_PATTERN_LENGTH = 20, 100
+
+
 def _patterns(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    """Job-name patterns (fnmatch, case-insensitive), comma- or newline-separated."""
     raw = env.get(f"INPUT_{name}", "")
-    return tuple(part.strip() for part in raw.replace("\n", ",").split(",") if part.strip())
+    patterns = tuple(part.strip() for part in raw.replace("\n", ",").split(",") if part.strip())
+    input_name = name.lower().replace("_", "-")
+    if len(patterns) > _MAX_PATTERNS:
+        raise InputError(f"input {input_name} lists more than {_MAX_PATTERNS} patterns")
+    if any(len(pattern) > _MAX_PATTERN_LENGTH for pattern in patterns):
+        raise InputError(
+            f"input {input_name} has a pattern longer than {_MAX_PATTERN_LENGTH} characters"
+        )
+    return patterns
 
 
 def read_inputs(env: Mapping[str, str]) -> ActionInputs:

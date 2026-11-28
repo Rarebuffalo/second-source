@@ -78,8 +78,11 @@ derive:
   # A job counts when its name is a known test/build/lint name, or when the repository declared
   # it for this claim type (Action inputs test-jobs, build-jobs, lint-jobs; recorded on the
   # record as declared_for, so replays agree).
+  # Our own check run and job sit on the head commit too; they are not CI evidence.
+  ci_records: "checks.filter(c, !(c.name in ['Second Source', 'second-source']))"
+  # Never our own check, even under a wide declared pattern such as "*" (focused review, B1).
   relevant: >-
-    checks.filter(c, job_matches(claim.type, c.name) ||
+    ci_records.filter(c, job_matches(claim.type, c.name) ||
     (has(c.declared_for) && claim.type in c.declared_for))
   at_ref: "relevant.filter(c, c.ref == start)"
   at_final: "relevant.filter(c, c.ref == final)"
@@ -98,8 +101,6 @@ derive:
   started: "has(claim.attributes.final_at) ? claim.attributes.final_at : claim.made_at"
   deadline: "started + duration(string(params.timeout_hours) + 'h')"
   grace_end: "started + duration(string(params.start_grace_minutes) + 'm')"
-  # Our own check run and job sit on the head commit too; they are not CI evidence.
-  ci_records: "checks.filter(c, !(c.name in ['Second Source', 'second-source']))"
   ci_running_final: "ci_records.filter(c, c.ref == final && c.status != 'completed')"
   other_failed: >-
     ci_records.filter(c, c.ref == final && has(c.conclusion) && c.conclusion == 'failure')

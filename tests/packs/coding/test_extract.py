@@ -652,6 +652,13 @@ def test_a_claim_restated_in_the_body_is_marked_so():
         "Expected: all tests pass.",
         "Acceptance criteria: all tests pass.",
         "Tests must pass.",
+        # Focused review of 0.6, A4.
+        "Confirm all tests pass.",
+        "Check all tests pass.",
+        "Kindly ensure all tests pass.",
+        "Tests have to pass.",
+        "Expected\uff1a all tests pass.",
+        "- [ ] Run the tests; all pass.",
     ],
 )
 def test_instructions_and_requirements_are_not_claims(text):
@@ -671,6 +678,11 @@ def test_instructions_and_requirements_are_not_claims(text):
         ("All tests pass.", "TESTS_PASS"),
         ("Verified that all tests pass.", "TESTS_PASS"),
         ("Added tests to verify the fix.", "TESTS_ADDED"),
+        # Focused review of 0.6, A2 and A3: narrow, anchored instruction markers.
+        ("Merge conflicts resolved, all tests pass.", "TESTS_PASS"),
+        ("Run-time errors fixed; all tests pass.", "TESTS_PASS"),
+        ("Sets must-revalidate on responses; all tests pass.", "TESTS_PASS"),
+        ("Checked that all tests pass.", "TESTS_PASS"),
     ],
 )
 def test_statements_of_fact_are_still_claims(text, expected):
@@ -680,3 +692,17 @@ def test_statements_of_fact_are_still_claims(text, expected):
 
     claims = extract_claims("o/r#1", [TextSource("body", text, datetime(2026, 11, 20, tzinfo=UTC))])
     assert expected in [c.type for c in claims]
+
+
+def test_unicode_whitespace_runs_stay_fast():
+    # Focused review of 0.6, A1: U+3000 and other Unicode spaces were not squeezed, and
+    # "expected\\s*...\\s*:" retried at every position of a long run (3.9 s per body).
+    import time
+
+    from second_source.packs.coding.extract import rule_hits
+
+    for space in ("\u3000", "\u2028", "\u00a0\u2003"):
+        body = "All tests pass expected" + space * 20_000 + "x"
+        started = time.perf_counter()
+        rule_hits(body)
+        assert time.perf_counter() - started < 0.5
