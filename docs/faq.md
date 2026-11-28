@@ -55,3 +55,5 @@ extraction rules must keep their measured precision.
 Marketplace names must be unique across all actions, users and organisations, and a GitHub
 account named `second-source` exists. The project, the package and the check are all called
 Second Source.
+
+Second Source checks its own pull requests with the Action.
