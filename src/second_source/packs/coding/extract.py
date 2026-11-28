@@ -549,11 +549,21 @@ _WHOLE_SUITE_ARGUMENT = re.compile(r"^(\./\.\.\.|\.\.\.|\.|\./|--workspace|--all
 _SCRIPT_RUNNERS = frozenset({"npm", "pnpm", "yarn", "bun", "make", "just", "task", "npx"})
 
 
+# A check run on only the files the change touched: "lint passed on the touched TypeScript
+# files". CI checks everything, so a failure there does not contradict it (found by run 3:
+# compiled-run/frameless#26 was contradicted).
+_PARTIAL_TARGET = re.compile(
+    r"\b(on|for|against|over|to|in)\s+(the\s+|all\s+)?(touched|changed|modified|edited|"
+    r"affected|updated|staged)\s+(?:[\w.-]+\s+){0,2}?files?\b"
+)
+
+
 def scope_of(clause: str, heading: str) -> str | None:
     """``local`` for checks run on the agent's machine, ``subset`` for part of the checks."""
     if is_local(clause, heading):
         return "local"
-    if _SUBSET_SCOPE.search(clause.lower()):
+    lowered = clause.lower()
+    if _SUBSET_SCOPE.search(lowered) or _PARTIAL_TARGET.search(lowered):
         return "subset"
     return None
 
@@ -783,7 +793,12 @@ def _code_sentence_claims(text: str) -> Iterator[tuple[str, dict[str, Any], str]
                 for command in filter(_looks_like_command, _INLINE_COMMAND.findall(sentence)):
                     claim_type = _command_type(command)
                     if claim_type:
-                        scope = "local" if local else command_scope(command)
+                        scope = (
+                            "local"
+                            if local
+                            else command_scope(command)
+                            or ("subset" if _PARTIAL_TARGET.search(prose) else None)
+                        )
                         attributes = {"scope": scope} if scope else {}
                         yield claim_type, {**attributes, "rule": rule}, span
 

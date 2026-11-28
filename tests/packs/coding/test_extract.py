@@ -706,3 +706,18 @@ def test_unicode_whitespace_runs_stay_fast():
         started = time.perf_counter()
         rule_hits(body)
         assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- **Passed:** `pnpm exec vp lint --deny-warnings` on the touched TypeScript files.",
+        "Lint passes on the changed files.",
+        "Tests pass for the modified files.",
+    ],
+)
+def test_checks_run_on_the_touched_files_have_subset_scope(text):
+    # Run 3: compiled-run/frameless#26 said lint passed "on the touched TypeScript files" and
+    # was contradicted by a CI lint job that checks every file.
+    (claim,) = [c for c in extract_claims("pr-1", [body(text)]) if c.type in (LINT_OK, TESTS_PASS)]
+    assert claim.attributes["scope"] == "subset"
