@@ -21,8 +21,9 @@ git commit -m "Add Second Source"
 git push
 ```
 
-The workflow runs on `pull_request_target`, which uses the workflow file from the default
-branch, so it has no effect until it is merged there.
+Once the workflow is on your default branch, pull requests opened or updated after that are
+checked. The daily run and the re-check when CI finishes use the default branch's
+copy, so push it there, not to a feature branch.
 
 ## See the first check
 

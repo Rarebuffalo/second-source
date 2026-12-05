@@ -20,8 +20,8 @@
 
 - [How it works](how-it-works.md): from a pull request to a verdict.
 - [Accuracy](accuracy.md): how extraction is measured, the benchmark results and their limits.
-- [Security model](security-model.md): what is trusted, what is not, and why the Action is safe
-  on `pull_request_target`.
+- [Security model](security-model.md): what is trusted, what is not, and which events the
+  Action runs on.
 
 ## Contribute
 

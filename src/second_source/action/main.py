@@ -162,7 +162,32 @@ class ActionRun:
                     print(f"::warning::could not record the dispute: {error}", file=out)
             return list(plan.refs), 0.0  # re-check now, so the check run shows the change
 
+        if plan.fork_head is not None:
+            return self._fork_pull_requests(repository, *plan.fork_head), 0.0
+
         return list(plan.refs), self.inputs.wait_minutes * 60.0
+
+    def _fork_pull_requests(
+        self, repository: str, owner: str, branch: str, sha: str
+    ) -> list[PullRequestRef]:
+        """Open PRs here whose head is that fork branch at that commit (a CI run on a fork lists
+        none). CI has finished, so nothing is waited for."""
+        repo_owner, name = repository.split("/", 1)
+        pulls = self.client.get(
+            f"/repos/{repository}/pulls",
+            {"head": f"{owner}:{branch}", "state": "open", "per_page": 10},
+        )
+        refs = [
+            PullRequestRef(repo_owner, name, int(pull["number"]))
+            for pull in (pulls if isinstance(pulls, list) else [])
+            if isinstance(pull, dict) and (pull.get("head") or {}).get("sha") == sha
+        ]
+        if not refs:
+            print(
+                "Nothing to do: the fork's CI run belongs to no open pull request here.",
+                file=self.out,
+            )
+        return refs
 
     def process(self, ref: PullRequestRef, wait_seconds: float) -> None:
         """Check one PR (waiting for CI within the budget) and publish the result."""

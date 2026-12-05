@@ -2,9 +2,9 @@
 #
 # A composite action: it installs uv and the locked dependencies, then runs `second-source
 # action` from this repository's own source. It never checks out or runs the pull request's
-# code, which is why the recommended workflow can safely use `pull_request_target` (fork PRs
-# then get a token that can write check runs). Do not add an actions/checkout step to the
-# workflow that uses it.
+# code, so it is safe on any pull request event, including `pull_request_target` where a
+# repository allows it (the default workflow uses `pull_request`; docs/security-model.md). Do
+# not add an actions/checkout step to the workflow that uses it.
 # The Marketplace name must be unique across all actions, users and organisations, and a
 # GitHub account named second-source exists. The check run on PRs is still "Second Source".
 name: Second Source Claim Check
@@ -52,7 +52,7 @@ runs:
     # Pinned to a commit (v10.3.3) and an exact uv version whose checksum that release bundles:
     # this step runs in a workflow that holds a write token, so a moved tag upstream must not
     # change what runs. Update both deliberately, to releases at least two weeks old.
-    # No dependency cache: on pull_request_target and workflow_run a cache can be poisoned by
+    # No dependency cache: on pull request and workflow_run events a cache can be poisoned by
     # other runs, so setup-uv's own default (off for these events) is kept. Installing costs a
     # few seconds.
     - name: Install uv

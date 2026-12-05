@@ -8,7 +8,16 @@ writes for you.
 
 ## [Unreleased]
 
+Upgrading: since 2 December 2026 GitHub blocks `pull_request_target` by default in public
+repositories that have no Actions event policy. Change `pull_request_target:` to `pull_request:` in
+`.github/workflows/second-source.yml` and add the fork condition to the job's `if:`, or run
+`second-source init --force` (it keeps nothing you changed by hand). Until then the Action
+still runs when CI finishes and daily.
+
 ### Changed
+- `init` writes a workflow on `pull_request` instead of `pull_request_target`. A fork's pull
+  request is checked when its CI finishes: a CI run on a fork's branch now finds its pull
+  request by branch and commit.
 - The record comment is one line, with the details folded, when there is nothing to flag:
   claims verified or still pending, no caution, no dispute.
 - A CI job that passed and then failed on the same commit is flaky: the claim is unverifiable

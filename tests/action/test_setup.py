@@ -45,7 +45,12 @@ def test_generated_workflow_is_valid_and_safe():
     document = yaml.safe_load(workflow_text(["CI"]))
     on = document[True]  # YAML 1.1 reads `on` as True
     assert on["workflow_run"]["workflows"] == ["CI"]
-    assert set(on) >= {"pull_request_target", "issue_comment", "schedule", "workflow_dispatch"}
+    assert set(on) >= {"pull_request", "issue_comment", "schedule", "workflow_dispatch"}
+    # Blocked by default in public repositories since 2026-12-02 (GitHub changelog).
+    assert "pull_request_target" not in on
+    # A fork's PR event has a read-only token: the job does not run for it.
+    condition = document["jobs"]["second-source"]["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in condition
     assert document["permissions"]["checks"] == "write"
     steps = document["jobs"]["second-source"]["steps"]
     assert steps == [{"uses": default_action_ref()}]  # no checkout of PR code
@@ -81,3 +86,13 @@ def test_init_command(tmp_path):
     assert code == 0 and "re-checks after these CI workflows finish: CI" in out.getvalue()
     code = cli_main(["init", "--path", str(tmp_path)], env={}, stdout=out, stderr=err)
     assert code == 2 and "already exists" in err.getvalue()
+
+
+def test_the_dogfood_workflow_keeps_the_generated_triggers_and_condition():
+    from pathlib import Path
+
+    generated = yaml.safe_load(workflow_text(["CI"]))
+    dogfood = yaml.safe_load(Path(".github/workflows/second-source.yml").read_text())
+    assert dogfood[True] == generated[True]
+    job, ours = dogfood["jobs"]["second-source"], generated["jobs"]["second-source"]
+    assert job["if"] == ours["if"] and dogfood["permissions"] == generated["permissions"]

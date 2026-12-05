@@ -344,3 +344,43 @@ def test_no_new_comment_on_a_pr_closed_long_ago(fake_github, tmp_path):
     )
     assert ("POST", "/repos/Octo/App/check-runs") in recorder.paths()
     assert ("POST", "/repos/Octo/App/issues/7/comments") not in recorder.paths()
+
+
+def test_a_ci_run_on_a_fork_checks_the_pr_with_that_head(tmp_path, fake_github):
+    pulls = [
+        {"number": 7, "head": {"sha": "c2"}},
+        {"number": 8, "head": {"sha": "other"}},  # same branch name, another commit
+    ]
+    recorder = Recorder(fake_github({"/repos/Octo/App/pulls": pulls}))
+    event = {
+        "action": "completed",
+        "workflow_run": {
+            "pull_requests": [],
+            "head_repository": {"full_name": "someone/App"},
+            "head_branch": "codex/fix-parser",
+            "head_sha": "c2",
+        },
+    }
+    code, out = run(tmp_path, recorder, "workflow_run", event)
+    assert code == 0
+    listing = next(r for r in recorder.fake.requests if r.url.path == "/repos/Octo/App/pulls")
+    assert listing.url.params["head"] == "someone:codex/fix-parser"
+    assert ("POST", "/repos/Octo/App/check-runs") in recorder.paths()
+    assert "/repos/Octo/App/pulls/8" not in recorder.fake.requested
+
+
+def test_a_fork_ci_run_with_no_open_pr_does_nothing(tmp_path, fake_github):
+    for answer in ([], {"message": "not a list"}):
+        recorder = Recorder(fake_github({"/repos/Octo/App/pulls": answer}))
+        event = {
+            "action": "completed",
+            "workflow_run": {
+                "pull_requests": [],
+                "head_repository": {"full_name": "someone/App"},
+                "head_branch": "b",
+                "head_sha": "c2",
+            },
+        }
+        code, out = run(tmp_path, recorder, "workflow_run", event)
+        assert code == 0 and "belongs to no open pull request" in out
+        assert recorder.writes == []

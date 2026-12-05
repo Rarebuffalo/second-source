@@ -91,8 +91,8 @@ is useful on pull requests that make no claims. See [Claims and verdicts](docs/c
   moment and keeps watching merged claims for reverts and reopened issues.
 - **Hard to game.** A verification is withdrawn when the same pull request skips tests, weakens
   how CI runs them or lowers a coverage gate.
-- **Safe on `pull_request_target`.** The Action never checks out or runs pull request code,
-  treats all PR text as untrusted, and needs no secrets. See the
+- **Never runs your code.** The Action never checks out or runs pull request code, treats all
+  PR text as untrusted, and needs no secrets. See the
   [security model](docs/security-model.md).
 
 ## How it works

@@ -80,3 +80,57 @@ def test_other_comments_are_skipped(event):
 def test_unknown_events_are_skipped_with_a_note():
     plan = plan_for("push", {}, REPO)
     assert plan.mode is Mode.SKIP and "push" in plan.note
+
+
+def fork_pr(number=7, head="someone/app"):
+    return {"number": number, "head": {"repo": {"full_name": head}}}
+
+
+def test_a_forks_pull_request_event_is_left_to_ci_and_the_daily_run():
+    plan = plan_for("pull_request", {"action": "opened", "pull_request": fork_pr()}, REPO)
+    assert plan.mode is Mode.SKIP and "read-only" in plan.note
+    # Same repository (any case): checked.
+    same = fork_pr(head="Octo/App")
+    assert plan_for("pull_request", {"action": "opened", "pull_request": same}, REPO).refs
+    # pull_request_target (where a repository allows it) still checks a fork's PR.
+    target = plan_for("pull_request_target", {"action": "opened", "pull_request": fork_pr()}, REPO)
+    assert target.mode is Mode.CHECK
+
+
+def test_a_ci_run_on_a_fork_branch_looks_its_pr_up():
+    run = {
+        "pull_requests": [],
+        "head_repository": {"full_name": "someone/app"},
+        "head_branch": "fix-parser",
+        "head_sha": "abc123",
+    }
+    plan = plan_for("workflow_run", {"action": "completed", "workflow_run": run}, REPO)
+    assert plan.mode is Mode.CHECK and plan.fork_head == ("someone", "fix-parser", "abc123")
+    # A run on this repository's own branch with no PR (a push to main) is skipped.
+    own = {**run, "head_repository": {"full_name": "octo/app"}}
+    plan = plan_for("workflow_run", {"action": "completed", "workflow_run": own}, REPO)
+    assert plan.mode is Mode.SKIP
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"head_repository": {"full_name": "someone/app"}, "head_sha": "abc"},  # no branch
+        {"head_repository": {"full_name": "someone/app"}, "head_branch": "x"},  # no sha
+        {"head_repository": None, "head_branch": "x", "head_sha": "abc"},
+    ],
+)
+def test_a_fork_ci_run_without_enough_to_find_its_pr_is_skipped(run):
+    event = {"action": "completed", "workflow_run": {"pull_requests": [], **run}}
+    assert plan_for("workflow_run", event, REPO).mode is Mode.SKIP
+
+
+def test_a_fork_ci_run_that_lists_its_pr_uses_the_list():
+    run = {
+        "pull_requests": [{"number": 4}],
+        "head_repository": {"full_name": "someone/app"},
+        "head_branch": "x",
+        "head_sha": "abc",
+    }
+    plan = plan_for("workflow_run", {"action": "completed", "workflow_run": run}, REPO)
+    assert plan.fork_head is None and [r.number for r in plan.refs] == [4]

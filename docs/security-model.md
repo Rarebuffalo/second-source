@@ -27,8 +27,9 @@ and the measures that keep the two apart. To report a vulnerability, see
 **No pull request code runs.** The Action never checks out the pull request. It installs only its
 own hash-locked dependencies from its own repository, without building anything, before the
 token is in the environment, and runs from its own source with `PYTHONSAFEPATH=1`, so nothing in
-the workspace can be imported. This is why `pull_request_target`, which gives fork pull requests
-a writable token, is safe here.
+the workspace can be imported. This is also why `pull_request_target`, which gives fork pull
+requests a writable token, would be safe here; see [Events](#events) for why the default
+workflow no longer uses it.
 
 **No model reads the text.** Claims are found by rules and verdicts are decided by checks, so
 instructions written into a pull request cannot steer a result.
@@ -56,6 +57,33 @@ pagination link or redirect outside the API host.
 **Supply chain.** `setup-uv` is pinned to a commit and uv to an exact version with a bundled
 checksum; dependencies are hash-locked; the release workflow publishes to PyPI with trusted
 publishing and an approval step.
+
+## Events
+
+Since 2 December 2026 GitHub blocks `pull_request_target` by default in public repositories
+that have no Actions event policy ([changelog](https://github.blog/changelog/2026-12-02-github-actions-will-block-pull-request-target-by-default-in-affected-public-repo/)),
+so the workflow `init` writes uses `pull_request` for pull request events, plus `workflow_run`
+(CI finished), the daily `schedule` and `issue_comment`. What that changes:
+
+- **Fork pull requests** get a read-only token on `pull_request`, so the job does not run for
+  them. They are checked when their CI finishes (`workflow_run`, which runs the default branch's
+  workflow with a write token; the pull request is found by the fork's branch and commit) or
+  by the daily run. A fork pull request in a repository with no CI waits for the daily run.
+- **The workflow file of a same-repository pull request comes from that pull request**, and so
+  do the permissions its token gets. Such a pull request can change its own `pull_request` run
+  completely: its inputs, the action it uses, or added steps that post a "Second Source" check
+  run or a record comment of their own. Both would come from the same `github-actions` app and
+  account as the real ones, so they cannot be told apart. This is true of every
+  `pull_request` workflow, not only this one: pushing a branch that changes workflow files needs
+  write access and, for app tokens and personal access tokens, the `workflows` permission or the
+  `workflow` scope. The re-check when CI finishes and the daily run use the default branch's
+  workflow and replace the result (a forged result dated in the future is accepted for at most
+  5 minutes), but until one of them runs, up to a day in a repository whose CI is not listed
+  under `workflow_run`, a forged result can stand. A change to CI configuration is shown as a
+  caution next to the claims. Review changes to `.github/workflows/` in agent pull requests.
+- A repository that prefers `pull_request_target` can allow it with an Actions event policy
+  scoped to `.github/workflows/second-source.yml`, and change the trigger back. The Action
+  handles both events.
 
 ## Known limits
 

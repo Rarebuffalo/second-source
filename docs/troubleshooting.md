@@ -2,8 +2,12 @@
 
 ## The check does not appear
 
-- The workflow file must be on the default branch: `pull_request_target` always uses the
-  default branch's copy.
+- The workflow must be pushed before the pull request is opened or updated; the daily run and
+  the re-check when CI finishes use the default branch's copy, so merge it there too.
+- A pull request from a fork is not checked on its own events (its token is read-only); it is
+  checked when its CI finishes, or by the daily run.
+- GitHub runs no `pull_request` workflow while a pull request has a merge conflict. Resolve the
+  conflict, or wait for CI to finish or for the daily run.
 - By default only pull requests with a detected coding agent are checked. The run's log says
   "no coding agent detected, skipped". Set `only-agents: false` to check every pull request.
 - Check the workflow run in the Actions tab. A run that failed before publishing shows the
