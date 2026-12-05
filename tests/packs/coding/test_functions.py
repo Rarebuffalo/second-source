@@ -113,6 +113,10 @@ def test_is_test_path(path, expected):
         ("README.md", True),
         ("readme", True),
         ("docs/guide/setup.md", True),
+        # Run 3 audit: data and prompt files are not documentation.
+        ("docs/platform_restore_catalog.json", False),
+        ("docs/openapi.yaml", False),
+        ("server/internal/prompts/assistant/snapshot.md", False),
         ("CHANGELOG.rst", True),
         ("site/page.mdx", True),
         ("changelog/7510-add-consent.yaml", True),

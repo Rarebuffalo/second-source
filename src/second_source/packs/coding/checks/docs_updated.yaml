@@ -3,8 +3,14 @@
 # Never CONTRADICTED. Documentation can live in code (docstrings, XML doc comments, roxygen,
 # Doxygen), and "documentation" in a sentence often means exactly that; finding no doc file is
 # not proof (see tests_added.yaml for the audit behind this).
+#
+# A claim that names documentation files ("updated `docs/setup.md`") is verified only when one
+# of the named files is among the changed files; a different doc file changing is not evidence
+# for it (run 3 audit: Cthulhu-Git#20 named docs/release-notes/v0.0.9.md, which the PR does not
+# contain, and was verified because README.md changed). Not CONTRADICTED either: the file may
+# have changed in an earlier PR, or be named loosely.
 id: coding.docs_updated
-version: 2.0.0
+version: 2.1.0
 kind: state
 level: L4
 applies_to: [DOCS_UPDATED]
@@ -14,9 +20,12 @@ evidence:
 derive:
   doc_files: "files.filter(f, f.status != 'removed' && is_doc_path(f.path))"
   doc_file_count: "size(doc_files)"
+  named: "has(claim.attributes.named_paths) ? claim.attributes.named_paths : ''"
+  named_changed: "named == '' || doc_files.exists(f, path_named(f.path, named))"
 outcomes:
   - {when: "'changed_file' in stale", result: UNVERIFIABLE, reason: SOURCE_STALE}
   - {when: "size(files) == 0", result: UNVERIFIABLE, reason: NO_FILE_LIST}
+  - {when: "doc_file_count > 0 && !named_changed", result: UNVERIFIABLE, reason: NAMED_DOC_NOT_CHANGED}
   - {when: "doc_file_count > 0", result: VERIFIED, reason: DOC_FILES_CHANGED}
   - {otherwise: true, result: UNVERIFIABLE, reason: NO_DOC_FILES_FOUND}
 explain: "{doc_file_count} documentation file(s) changed"

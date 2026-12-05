@@ -124,8 +124,32 @@ def is_test_path(path: str) -> bool:
     return bool(_TEST_PATH.search(lowered))
 
 
+# Data and prompt files that sit in a docs directory or use a docs format are not documentation
+# (run 3 audit: phins#784 committed a generated JSON catalog under docs/; persona#19080 changed
+# an LLM prompt template, prompts/assistant/snapshot.md).
+_CHANGELOG_FRAGMENT = re.compile(
+    r"^\.?(changelogs?|changes|newsfragments|changelog\.d|changeset)/|(^|/)changelog_entry\.ya?ml$"
+)
+_NOT_DOC = re.compile(r"\.(json|ya?ml|csv|tsv|xml|toml|lock|db|sqlite|parquet)$|(^|/)prompts?/")
+
+
 def is_doc_path(path: str) -> bool:
-    return bool(_DOC_PATH.search(path.lower()))
+    lowered = path.lower()
+    if _CHANGELOG_FRAGMENT.search(lowered):
+        return True  # changelog entries are documentation, whatever their format
+    return bool(_DOC_PATH.search(lowered)) and not _NOT_DOC.search(lowered)
+
+
+def path_named(path: str, named: str) -> bool:
+    """Whether ``path`` (a changed file) is one of ``named`` (paths a claim names, one per
+    line), matched case-insensitively and by suffix: a claim naming ``README.md`` is about
+    ``README.md`` or ``daemon/README.md``."""
+    lowered = path.lower()
+    return any(
+        lowered == name or lowered.endswith("/" + name.lstrip("./"))
+        for name in (line.strip().lower() for line in named.splitlines())
+        if name
+    )
 
 
 # CI, test and lint configuration (integrity guards) -----------------------------------------
@@ -225,6 +249,7 @@ _FUNCTIONS = {
     "is_lint_check": is_lint_check,
     "is_test_path": is_test_path,
     "is_doc_path": is_doc_path,
+    "path_named": path_named,
     "job_matches": job_matches,
     "same_repo": same_repo,
     "env_matches": env_matches,

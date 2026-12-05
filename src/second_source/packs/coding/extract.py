@@ -135,11 +135,19 @@ def without_blocks(text: str) -> str:
     return _QUOTED_LINE.sub(" ", text)
 
 
+# Struck-through text (``~~done~~``, ``~done~``) is withdrawn: PR templates strike an item to
+# mean "not applicable" (run 3 audit, BotFramework-WebChat#6067: "- [x] ~I have updated
+# documentation~"). A single ``~`` only counts when it hugs a word on both sides, so "~5 tests
+# and ~10 s" is untouched.
+_STRUCK = re.compile(r"~~[^~\n]+~~|(?<![~\w])~(?=\S)[^~\n]*?(?<=\S)~(?![~\w])")
+
+
 def prepared(text: str) -> str:
-    """The part of a text that extraction reads: whitespace squeezed, blocks removed, then at
-    most ``MAX_TEXT`` characters. Cutting after removing blocks means a long body can never
-    leave a bot section open and have the bot's words credited to the agent."""
-    return without_blocks(squeeze(text))[:MAX_TEXT]
+    """The part of a text that extraction reads: whitespace squeezed, blocks removed, struck
+    text dropped, then at most ``MAX_TEXT`` characters. Cutting after removing blocks means a
+    long body can never leave a bot section open and have the bot's words credited to the
+    agent."""
+    return _STRUCK.sub(" ", without_blocks(squeeze(text)))[:MAX_TEXT]
 
 
 def clean(text: str) -> str:
@@ -186,16 +194,44 @@ def clauses(text: str) -> Iterator[str]:
         yield clause
 
 
+# Sections whose instructions are things to do, not things done: "Breaking Change Checklist:
+# - Update the CHANGELOG" (run 3 audit, ThemisDB#8360 and #8418). Ticked boxes and reports in
+# them still count ("- [x] I have updated documentation", "- Fixes #2541").
+_TODO_SECTION = re.compile(r"\b(checklist|to-?dos?|next\s+steps|follow[- ]?ups?)\b", re.IGNORECASE)
+
+
+# An instruction: a line that starts with a verb's base form ("Update the CHANGELOG", "Plan the
+# version bump"). A report in the same section ("Fixes #2541", "Added tests") is not one.
+_IMPERATIVE = re.compile(
+    r"^\s*+(?:[-*+]|\d+[.)])?\s*+(update|add|plan|prepare|write|document|bump|create|remove|"
+    r"review|validate|verify|check|ensure|make|confirm|notify|announce|run|test|fill|describe|"
+    r"link|mention|include|attach|tag|request)\b",
+    re.IGNORECASE,
+)
+
+
+def is_todo_line(line: str, heading: str, box: re.Match[str] | None) -> bool:
+    """An unticked checkbox anywhere, or an instruction under a to-do or checklist heading."""
+    if box is not None:
+        return box.group(1) == " "
+    return (
+        bool(heading)
+        and bool(_TODO_SECTION.search(heading))
+        and heading_of(line) is None
+        and bool(_IMPERATIVE.match(line))
+    )
+
+
 def clauses_in_sections(text: str) -> Iterator[tuple[str, str]]:
-    """Yield (clause, heading of the section it is in). Unchecked checklist items are dropped
-    here: ``- [ ] Tests pass`` is a to-do, not a claim."""
+    """Yield (clause, heading of the section it is in). To-do lines are dropped here:
+    ``- [ ] Tests pass`` and the plain lines of a checklist section are not claims."""
     heading = ""
     for line in text.splitlines():
         heading = heading_of(line) or heading
         box = _CHECKBOX.match(line)
+        if is_todo_line(line, heading, box):
+            continue
         if box:
-            if box.group(1) == " ":
-                continue
             line = box.group(2)
         line = _BULLET.sub("", line).strip()
         for sentence in _SENTENCE_END.split(line):
@@ -326,7 +362,9 @@ _PATTERNS: dict[str, tuple[Rule, ...]] = {
             "tests_pass.plain",
             r"\b(all\s+)?(the\s+)?(existing\s+|new\s+)?(unit\s+|integration\s+|e2e\s+)?"
             r"(?<!-)tests?\s+"
-            rf"(are\s+|is\s+|now\s+|still\s+|all\s+)*{_PASS_WORDS}\b",
+            rf"(are\s+|is\s+|now\s+|still\s+|all\s+)*{_PASS_WORDS}\b"
+            # "only its own db test passed one" passes an argument (run 3 audit, reljod-labs#98).
+            r"(?!\s+(one|it|them|a|an|the|this|that|its|their|in\s+a|along)\b)",
         ),
         # Quantified subjects with words in between: "All new and existing unit tests for the
         # filters plugin passed", "All 28 existing RWS tests continue passing".
@@ -453,6 +491,8 @@ _PATTERNS: dict[str, tuple[Rule, ...]] = {
         # "11 tests covering all include patterns", "7 proxy integration tests added".
         _rule(
             "tests_added.count",
+            # Not a run: "passed 62 tests covering the checksum gate" (run 3 audit, ntilde#1136).
+            r"(?<!passed\s)(?<!ran\s)(?<!run\s)(?<!executed\s)(?<!running\s)"
             r"\b\d+\s+(?:[\w-]+\s+){0,3}?(tests?|test cases)\s+(added|covering|to cover)\b",
         ),
         _rule(
@@ -710,9 +750,11 @@ _ADD_VERB = re.compile(
     r"\b(add|adds|added|create|creates|created|new|introduce|introduces|introduced|"
     r"extend|extends|extended|expand|expands|expanded|wrote|write|writes)\b"
 )
+# "change" and "new" are left out: as nouns and adjectives they describe something else ("required
+# for any code change", "the new `test_x` reads `README.md`"; run 3 audit).
 _EDIT_VERB = re.compile(
-    r"\b(add|adds|added|create|creates|created|new|update|updates|updated|modify|modifies|"
-    r"modified|change|changes|changed|edit|edits|edited|fix|fixes|fixed|correct|corrects|"
+    r"\b(add|adds|added|create|creates|created|update|updates|updated|modify|modifies|"
+    r"modified|changed|edit|edits|edited|fix|fixes|fixed|correct|corrects|"
     r"corrected|rewrite|rewrites|rewrote|document|documents|documented|expand|expands|"
     r"expanded|extend|extends|extended|improve|improves|improved|wrote|write|writes)\b"
 )
@@ -749,6 +791,18 @@ def _command_type(command: str) -> str | None:
     return None
 
 
+def named_doc_paths(sentence: str) -> str:
+    """The documentation paths a sentence names in inline code, one per line (a CEL string;
+    the docs check requires one of them to be among the PR's changed files)."""
+    return "\n".join(
+        dict.fromkeys(
+            found.group(1).strip()
+            for found in _INLINE_COMMAND.finditer(sentence)
+            if _looks_like_path(found.group(1)) and is_doc_path(found.group(1))
+        )
+    )
+
+
 def _changed_file_claims(sentence: str, prose: str, heading: str) -> Iterator[str]:
     """Claim types for files the sentence says were changed (rules ``changed_file.*``)."""
     in_added_section = bool(_ADDED_SECTION.search(heading.lower()))
@@ -772,8 +826,8 @@ def _code_sentence_claims(text: str) -> Iterator[tuple[str, dict[str, Any], str]
     for line in text.splitlines():  # already prepared: see _candidates
         heading = heading_of(line) or heading
         box = _CHECKBOX.match(line)
-        if box and box.group(1) == " ":
-            continue  # unchecked to-do item
+        if is_todo_line(line, heading, box):
+            continue  # an unchecked item, or a line of a checklist section
         for sentence in _SENTENCE_END.split(line):
             if "`" not in sentence or _FAILURE_MARK.search(sentence):
                 continue
@@ -803,8 +857,11 @@ def _code_sentence_claims(text: str) -> Iterator[tuple[str, dict[str, Any], str]
                         yield claim_type, {**attributes, "rule": rule}, span
 
             for claim_type in _changed_file_claims(sentence, prose, heading):
-                name = "changed_file.test" if claim_type == TESTS_ADDED else "changed_file.doc"
-                yield claim_type, {"rule": name}, span
+                if claim_type == TESTS_ADDED:
+                    yield claim_type, {"rule": "changed_file.test"}, span
+                else:
+                    paths = named_doc_paths(sentence)
+                    yield claim_type, {"rule": "changed_file.doc", "named_paths": paths}, span
 
 
 # --------------------------------------------------------------------------------------------
@@ -850,7 +907,10 @@ def rule_hits(text: str, origin: str = "body") -> set[tuple[str, str]]:
 # the claim but ignored when deciding whether two claims are the same.
 # "Tests pass" and "tests pass locally" are one claim; the first statement made is kept.
 # "rule" records which extraction rule found the claim; it is not part of what was claimed.
-_DESCRIPTIVE_ATTRIBUTES = frozenset({"scope", "rule", "confidence", "final_at", "stated_in_body"})
+# "named_paths" lists the documentation files a docs claim names; the first statement is kept.
+_DESCRIPTIVE_ATTRIBUTES = frozenset(
+    {"scope", "rule", "confidence", "final_at", "stated_in_body", "named_paths"}
+)
 
 
 def extract_claims(

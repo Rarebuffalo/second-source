@@ -721,3 +721,42 @@ def test_checks_run_on_the_touched_files_have_subset_scope(text):
     # was contradicted by a CI lint job that checks every file.
     (claim,) = [c for c in extract_claims("pr-1", [body(text)]) if c.type in (LINT_OK, TESTS_PASS)]
     assert claim.attributes["scope"] == "subset"
+
+
+# ---- run 3 audit of verified claims (2026-12-05): each was read as a claim, wrongly ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # BotFramework-WebChat#6067: a struck-through template item means "not applicable".
+        "- [x] ~I have updated documentation~",
+        "- [x] ~~I have updated documentation~~",
+        # ThemisDB#8360, #8418: an instruction in the template's checklist.
+        "### Breaking Change Checklist\n- Update the CHANGELOG `### Removed` section.",
+        # reljod-labs#98: "passed" an argument, not a test passing.
+        "`config.db` now takes a Kysely client; only its own db test passed one.",
+        # ntilde#1136: a test run, not tests added.
+        "Ran the suite: passed 62 tests covering the checksum gate.",
+        # skilllite#184: a spec given to the agent, "code change" is a noun.
+        "- [x] `spec/testing-policy.md` (required for any code change)",
+        # phins#784: a data file under docs/ is not documentation.
+        "The only committed artifact is the catalog at `docs/platform_restore_catalog.json`.",
+    ],
+)
+def test_audited_non_claims_are_not_read_as_claims(text):
+    assert types(text) == []
+
+
+def test_reports_under_a_checklist_heading_still_count():
+    # Golden set, likec4#2543: "## Checklist" then "- Fixes likec4/likec4#2541".
+    assert types("## Checklist\n- Fixes #2541") == [FIXES_ISSUE]
+    assert types("## Checklist\n- [x] I have updated the documentation") == [DOCS_UPDATED]
+    # A tilde for "about" is not strikethrough.
+    assert types("All tests pass (~5 s and ~10 s).") == [TESTS_PASS]
+
+
+def test_a_docs_claim_records_the_files_it_names():
+    (claim,) = extract_claims("pr-1", [body("Updated `docs/setup.md` and `README.md`.")])
+    assert claim.type == DOCS_UPDATED
+    assert claim.attributes["named_paths"] == "docs/setup.md\nREADME.md"

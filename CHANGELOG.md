@@ -20,6 +20,14 @@ still runs when CI finishes and daily.
   reasons claims could not be checked. `--json` prints every report.
 
 ### Changed
+- Claim reading, from a hand audit of all 181 verified claims in run 3: struck-through text
+  (`~~…~~`) is withdrawn; instructions under a checklist heading ("Update the CHANGELOG") are
+  not claims; "a test passed one" (an argument) and "passed 62 tests covering …" (a run) are no
+  longer tests-pass and tests-added claims; "change" and "new" no longer make a sentence that
+  names a docs file into a docs claim.
+- A docs claim that names files is verified only when one of them changed
+  (`NAMED_DOC_NOT_CHANGED` otherwise). Data files (JSON, YAML, CSV…) and prompt files
+  (`prompts/`) are not documentation, even under `docs/`.
 - `init` writes a workflow on `pull_request` instead of `pull_request_target`. A fork's pull
   request is checked when its CI finishes: a CI run on a fork's branch now finds its pull
   request by branch and commit.

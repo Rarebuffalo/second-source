@@ -75,6 +75,8 @@ REASON_TEXT = {
     "NO_MATCHING_CI_JOBS": "CI ran, but no job matched this claim",
     "UNMATCHED_JOB_FAILED": "no CI job matched this claim, and another CI job failed",
     "CI_AWAITING_APPROVAL": "CI is waiting for a maintainer to approve it, so no job has run",
+    "NAMED_DOC_NOT_CHANGED": "the documentation file the claim names is not among the PR's "
+    "changed files",
     "CI_JOB_FLAKY": "a matching CI job passed, then failed, on the same commit (flaky)",
     "CI_FAILED_IN_SETUP": "a matching CI job failed while setting up (for example installing "
     "dependencies), before its checks ran",

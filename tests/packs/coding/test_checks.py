@@ -438,6 +438,19 @@ def test_docs_updated(engine):
     assert (missing.result, missing.reasons) == (Result.UNVERIFIABLE, ("NO_DOC_FILES_FOUND",))
 
 
+def test_a_docs_claim_naming_files_needs_one_of_them_changed(engine):
+    # Run 3 audit, Cthulhu-Git#20: the agent named docs/release-notes/v0.0.9.md, which the PR
+    # does not contain; README.md changing is not evidence for it.
+    named = claim(DOCS_UPDATED, named_paths="docs/release-notes/v0.0.9.md")
+    result = verdict(engine, named, [changed_file("README.md")])
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("NAMED_DOC_NOT_CHANGED",))
+    result = verdict(engine, named, [changed_file("docs/release-notes/v0.0.9.md")])
+    assert result.result is Result.VERIFIED
+    # Named by file name only: matched by suffix.
+    short = claim(DOCS_UPDATED, named_paths="README.md")
+    assert verdict(engine, short, [changed_file("daemon/README.md")]).result is Result.VERIFIED
+
+
 # ---- fixes issue (L4 now, L5 over time) ------------------------------------------------------
 
 
