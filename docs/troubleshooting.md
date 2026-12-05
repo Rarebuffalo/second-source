@@ -70,3 +70,5 @@ a warning and never publishes a partial result; the next event or daily run cont
 
 For the command line, set `GITHUB_TOKEN` or log in with the GitHub CLI: without a token, GitHub
 allows about 10 checks an hour.
+
+<!-- live test of the pull_request trigger, 2026-12-05; this PR is closed unmerged -->
