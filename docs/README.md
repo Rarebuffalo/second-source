@@ -22,6 +22,8 @@
 - [Accuracy](accuracy.md): how extraction is measured, the benchmark results and their limits.
 - [Security model](security-model.md): what is trusted, what is not, and which events the
   Action runs on.
+- [Compared with other tools](compared.md): what neighbouring tools do, and where they
+  overlap or complement Second Source.
 
 ## Contribute
 

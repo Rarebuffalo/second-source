@@ -128,6 +128,7 @@ the method, its limits and the open data.
   [Troubleshooting](docs/troubleshooting.md)
 - Using the CLI: [CLI reference](docs/cli.md)
 - Reading results: [Claims and verdicts](docs/claims.md)
+- Choosing a tool: [Compared with other tools](docs/compared.md)
 - Security reviewers: [Security model](docs/security-model.md) and [SECURITY.md](SECURITY.md)
 - Researchers: [Accuracy](docs/accuracy.md) and the [benchmark method](docs/benchmark.md)
 - Contributors: [CONTRIBUTING.md](CONTRIBUTING.md) and the [architecture](docs/ARCHITECTURE.md)
