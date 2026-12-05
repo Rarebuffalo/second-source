@@ -282,7 +282,13 @@ def test_a_push_to_an_old_pr_waits_for_the_final_heads_ci(engine):
         ),
         # Held for approval (Copilot, forks): no check runs yet, so CI has not run.
         ([workflow("CI", "completed", "action_required")], 1, Result.PENDING, "AWAITING_CI"),
-        ([workflow("CI", "completed", "action_required")], 7, Result.UNVERIFIABLE, "NO_CI_RECORDS"),
+        # Still held after the wait: said as such, not "no CI" (run 3 audit).
+        (
+            [workflow("CI", "completed", "action_required")],
+            7,
+            Result.UNVERIFIABLE,
+            "CI_AWAITING_APPROVAL",
+        ),
         # Our own workflow running is not CI.
         (
             [check_result("build"), workflow("Second Source", "in_progress", None)],
@@ -862,3 +868,11 @@ def test_failures_in_only_some_matrix_variants_are_not_a_contradiction(engine):
     ]
     result = verdict(engine, claim(TESTS_PASS, ref=SHA), all_failed, hours=12)
     assert (result.result, result.reasons) == (Result.CONTRADICTED, ("CI_JOB_FAILED",))
+
+
+def test_ci_held_for_approval_is_not_reported_as_no_ci(engine):
+    # Run 3 audit: a workflow run waiting for a maintainer's approval was reported as "no CI
+    # ran on this commit".
+    held = workflow("CI", status="completed", conclusion="action_required")
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [held], hours=12)
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("CI_AWAITING_APPROVAL",))

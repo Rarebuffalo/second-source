@@ -87,9 +87,12 @@ Reports show reasons in words; the JSON output keeps the codes.
 |---|---|
 | `ALL_MATCHING_CI_JOBS_PASSED` | every matching CI job passed |
 | `AWAITING_CI` | waiting for CI to finish |
+| `CI_AWAITING_APPROVAL` | CI is waiting for a maintainer to approve it, so no job has run |
 | `CI_FAILED_LOCAL_CLAIM` | CI failed, but the claim was about a local run |
 | `CI_FAILED_SUBSET_CLAIM` | CI failed, but the claim covered only part of the checks |
+| `CI_FAILED_SOME_VARIANTS` | some variants of a matching CI job failed while others passed (an environment the claim may not cover) |
 | `CI_JOB_FAILED` | a matching CI job failed |
+| `CI_JOB_FLAKY` | a matching CI job passed, then failed, on the same commit (flaky) |
 | `CI_TIMEOUT` | CI did not finish in time |
 | `CLAIM_COMMIT_AMBIGUOUS` | CI failed on only one of the commits the claim could mean |
 | `CLOSE_PENDING` | merged; waiting for GitHub to close the issue |

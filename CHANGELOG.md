@@ -8,6 +8,16 @@ writes for you.
 
 ## [Unreleased]
 
+### Changed
+- A CI job that passed and then failed on the same commit is flaky: the claim is unverifiable
+  (`CI_JOB_FLAKY`), not contradicted. Every attempt of a job is now read, not only the latest.
+- Failures in only some variants of a matrix job whose other variants passed make the claim
+  unverifiable (`CI_FAILED_SOME_VARIANTS`); a job failing in every variant still contradicts.
+- CI held for a maintainer's approval is reported as such (`CI_AWAITING_APPROVAL`), not as "no
+  CI ran".
+- `bench discover` orders search results by creation time; the default order put open PRs
+  first.
+
 ## [0.6.0] - 2026-11-29
 
 Upgrading: workflows on `@v0` get this release on their next run. Agent pull requests with a

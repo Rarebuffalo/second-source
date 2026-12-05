@@ -131,6 +131,12 @@ derive:
     workflows.filter(w, w.ref == final && w.name != 'Second Source' &&
     ((w.status != 'completed' && w.status != 'waiting') ||
     (has(w.conclusion) && w.conclusion == 'action_required')))
+  # CI that GitHub holds until a maintainer approves it (first-time contributors, Copilot,
+  # forks): no job ran, and the reason is not that the repository has no CI.
+  awaiting_approval: >-
+    workflows.exists(w, w.ref == final && w.name != 'Second Source' &&
+    (w.status == 'waiting' || w.status == 'action_required' ||
+    (has(w.conclusion) && w.conclusion == 'action_required')))
   ci_seen_final: >-
     size(ci_records.filter(c, c.ref == final)) > 0 ||
     size(workflows.filter(w, w.ref == final && w.name != 'Second Source')) > 0
@@ -158,6 +164,7 @@ outcomes:
   - {when: "failed_somewhere", result: UNVERIFIABLE, reason: CI_FAILED_SOME_VARIANTS}
   # CI may not have started yet, or may still be running.
   - {when: "awaiting", result: PENDING, reason: AWAITING_CI}
+  - {when: "size(ci_records) == 0 && awaiting_approval", result: UNVERIFIABLE, reason: CI_AWAITING_APPROVAL}
   - {when: "size(ci_records) == 0", result: UNVERIFIABLE, reason: NO_CI_RECORDS}
   # No job matches, but CI failed somewhere on the commit: worth saying, never a contradiction
   # (the failing job may test something else entirely). The report names the failed jobs.
