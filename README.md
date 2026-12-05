@@ -51,6 +51,12 @@ Check a single pull request from the command line, with
 uvx second-source check https://github.com/OWNER/REPO/pull/123
 ```
 
+To see what Second Source would say about a repository's recent agent pull requests:
+
+```bash
+uvx second-source audit OWNER/REPO
+```
+
 To check every agent pull request, add the Action to a repository. From the repository's root:
 
 ```bash

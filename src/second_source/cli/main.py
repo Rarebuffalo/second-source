@@ -2,6 +2,7 @@
 
     second-source check https://github.com/owner/repo/pull/123
     second-source check owner/repo#123 --json
+    second-source audit owner/repo        (recent agent PRs of a repository)
     second-source bench ...   (the benchmark; see cli/bench.py)
 
 Zero setup: a token is picked up from GITHUB_TOKEN / GH_TOKEN or the GitHub CLI if present;
@@ -65,6 +66,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="use the public API without any token, even if one is available",
     )
+    audit = commands.add_parser(
+        "audit", help="check a repository's recent agent pull requests and summarise them"
+    )
+    audit.add_argument("repository", help="owner/repo or a GitHub repository URL")
+    audit.add_argument(
+        "--days", type=int, default=30, help="agent PRs updated in this many days (default 30)"
+    )
+    audit.add_argument(
+        "--limit", type=int, default=20, help="check at most this many PRs, newest first (20)"
+    )
+    audit.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    audit.add_argument("--no-cache", action="store_true", help="do not use the on-disk cache")
     bench.add_parser(commands)
     commands.add_parser(
         "action", help="run as the GitHub Action (reads its inputs from the environment)"
@@ -105,6 +118,8 @@ def main(
             err=err,
         )
         return bench.run_command(args, context)
+    if args.command == "audit":
+        return _audit(args, client_factory, token_resolver, env, out, err)
     return _check(args, client_factory, token_resolver, env, out, err)
 
 
@@ -148,6 +163,50 @@ def _check(
 
     contradicted = any(v.result is Result.CONTRADICTED for v in report.verdicts)
     return EXIT_CONTRADICTED if contradicted else EXIT_OK
+
+
+def _audit(
+    args: argparse.Namespace,
+    client_factory: ClientFactory,
+    token_resolver: TokenResolver,
+    env: Mapping[str, str] | None,
+    out: TextIO,
+    err: TextIO,
+) -> int:
+    from second_source import audit
+
+    try:
+        repository = audit.parse_repository(args.repository)
+    except ValueError as error:
+        print(f"error: {error}", file=err)
+        return EXIT_ERROR
+    if not 1 <= args.days <= 365 or not 1 <= args.limit <= audit.MAX_LIMIT:
+        print(f"error: --days must be 1 to 365 and --limit 1 to {audit.MAX_LIMIT}", file=err)
+        return EXIT_ERROR
+    token = token_resolver(env)
+    if token.token is None:
+        print(
+            "note: no GitHub token found; the public API allows 60 requests an hour, enough "
+            "for about 4 PRs. Set GITHUB_TOKEN or run `gh auth login` for more.",
+            file=err,
+        )
+    with client_factory(token.token, not args.no_cache) as client:
+        try:
+            result = audit.run_audit(
+                client,
+                repository,
+                days=args.days,
+                limit=args.limit,
+                progress=lambda line: print(line, file=err),
+            )
+        except GitHubError as error:
+            print(f"error: could not list {repository}'s pull requests: {error}", file=err)
+            return EXIT_ERROR
+    if args.json:
+        print(json.dumps(audit.to_json_document(result), indent=2), file=out)
+    else:
+        print(audit.to_text(result), file=out)
+    return EXIT_CONTRADICTED if result.contradicted else EXIT_OK
 
 
 def _init(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:

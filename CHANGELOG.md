@@ -14,6 +14,11 @@ repositories that have no Actions event policy. Change `pull_request_target:` to
 `second-source init --force` (it keeps nothing you changed by hand). Until then the Action
 still runs when CI finishes and daily.
 
+### Added
+- `second-source audit owner/repo`: checks a repository's recent agent pull requests (by
+  default those updated in the last 30 days, at most 20) and summarises the verdicts and the
+  reasons claims could not be checked. `--json` prints every report.
+
 ### Changed
 - `init` writes a workflow on `pull_request` instead of `pull_request_target`. A fork's pull
   request is checked when its CI finishes: a CI run on a fork's branch now finds its pull

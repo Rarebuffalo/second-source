@@ -10,7 +10,7 @@
 
 - [GitHub Action reference](action.md): the workflow, inputs, permissions, events, the check
   run, commands, pinning, cost and limits.
-- [CLI reference](cli.md): `second-source check`, `init` and `bench`, options, exit codes and
+- [CLI reference](cli.md): `second-source check`, `audit`, `init` and `bench`, options, exit codes and
   JSON output.
 - [Claims and verdicts](claims.md): what is checked, the four verdicts, integrity guards and
   every reason a report can give.
