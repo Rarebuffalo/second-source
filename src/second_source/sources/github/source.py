@@ -253,13 +253,18 @@ class GitHubSource:
         records: list[Evidence] = []
         for ref in self._ci_refs(claims, loaded):
             now = self._clock()
-            runs = self.client.get_paginated(
-                f"{self._base(loaded)}/commits/{ref}/check-runs", {"filter": "latest"}
-            )
-            records.extend(
-                mappers.check_run_evidence(run, ref, now, self._job_names)
-                for run in runs
+            # Every attempt, not only the latest: a job that passed and then failed on the same
+            # commit is flaky, and must not contradict a claim (run 3 audit, dsh-browser#336).
+            runs = [
+                run
+                for run in self.client.get_paginated(
+                    f"{self._base(loaded)}/commits/{ref}/check-runs", {"filter": "all"}
+                )
                 if (run.get("check_suite") or {}).get("id") not in self._own_suites
+            ]
+            records.extend(
+                mappers.check_run_evidence(run, ref, now, self._job_names, passed_before=passed)
+                for run, passed in mappers.latest_attempts(runs)
             )
             combined = self.client.get(f"{self._base(loaded)}/commits/{ref}/status")
             records.extend(

@@ -14,6 +14,8 @@ class FakeSearch:
 
     def get(self, path, params=None):
         assert path == "/search/issues"
+        # Never search's default "best match" order: it puts open PRs first.
+        assert (params["sort"], params["order"]) == ("created", "asc")
         self.queries.append(params["q"])
         for marker, repos in self.repos_by_query.items():
             if marker in params["q"]:

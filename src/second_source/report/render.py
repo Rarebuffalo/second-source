@@ -74,6 +74,11 @@ REASON_TEXT = {
     "NO_CI_RESULTS": "the matching CI jobs were skipped, cancelled or timed out",
     "NO_MATCHING_CI_JOBS": "CI ran, but no job matched this claim",
     "UNMATCHED_JOB_FAILED": "no CI job matched this claim, and another CI job failed",
+    "CI_JOB_FLAKY": "a matching CI job passed, then failed, on the same commit (flaky)",
+    "CI_FAILED_SOME_VARIANTS": (
+        "some variants of a matching CI job failed while others passed (an environment the "
+        "claim may not cover)"
+    ),
     "NO_COMMIT_REFERENCE": "no commit to check it against",
     "SOURCE_STALE": "GitHub's data could not be read",
     "TEST_FILES_CHANGED": "test files changed",
@@ -188,7 +193,7 @@ class Row:
     def _reason_text(self, reason: str) -> str:
         if self.result is Result.PENDING and (self.claim_type, reason) in PENDING_TEXT:
             return PENDING_TEXT[(self.claim_type, reason)]
-        if reason == "UNMATCHED_JOB_FAILED" and self.failed_jobs:
+        if reason in NAMES_FAILED_JOBS and self.failed_jobs:
             # Job names can come from a fork PR's own workflow file: shown as code, so HTML,
             # links and mentions in them stay inert (security review 1, M1).
             names = [code_span(name[:80]) for name in self.failed_jobs[:5]]
@@ -275,6 +280,10 @@ def _collapsed(prepared: list[Row]) -> list[Row]:
         else:
             merged[key] = row
     return list(merged.values())
+
+
+# Reasons whose row names the failed jobs (the reader needs them to act).
+NAMES_FAILED_JOBS = frozenset({"UNMATCHED_JOB_FAILED", "CI_JOB_FLAKY", "CI_FAILED_SOME_VARIANTS"})
 
 
 def _failed_jobs(report: PullRequestReport, claim: Claim) -> tuple[str, ...]:

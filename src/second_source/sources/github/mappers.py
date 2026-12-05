@@ -182,11 +182,28 @@ def declared_job_types(name: str, job_names: Mapping[str, Sequence[str]]) -> lis
     )
 
 
+def latest_attempts(runs: Sequence[Json]) -> list[tuple[Json, bool]]:
+    """The newest attempt of each job (by name), and whether an earlier attempt of the same job
+    on the same commit passed. A pass followed by a failure is a flaky job, not evidence that
+    the claim was false when it was made."""
+    by_name: dict[str, list[Json]] = {}
+    for run in runs:
+        by_name.setdefault(str(run.get("name")), []).append(run)
+    latest = []
+    for attempts in by_name.values():
+        attempts.sort(key=lambda run: int(run["id"]))
+        newest, earlier = attempts[-1], attempts[:-1]
+        latest.append((newest, any(run.get("conclusion") == "success" for run in earlier)))
+    return latest
+
+
 def check_run_evidence(
     run: Json,
     ref: str,
     observed_at: datetime,
     job_names: Mapping[str, Sequence[str]] | None = None,
+    *,
+    passed_before: bool = False,
 ) -> Evidence:
     """One check run. Keyed by commit and job name; the run id is the version, so a re-run
     (which gets a new, larger id) replaces the older result during de-duplication.
@@ -214,6 +231,10 @@ def check_run_evidence(
                 "app": (run.get("app") or {}).get("slug"),
                 # Recorded in the evidence, so a replay judges the job the same way.
                 "declared_for": declared_job_types(run["name"], job_names or {}) or None,
+                # An earlier attempt of this job on this commit passed (a flaky job).
+                "passed_before": True if passed_before else None,
+                # The job's name without matrix values: "test (ubuntu-latest, 3.8)" -> "test".
+                "matrix_base": _MATRIX_SUFFIX.sub("", run["name"]).lower() or None,
             }
         ),
     )

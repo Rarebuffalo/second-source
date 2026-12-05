@@ -386,3 +386,18 @@ def test_declared_job_types_match_names_case_insensitively_with_wildcards():
         "TESTS_PASS"
     ]
     assert "declared_for" not in mappers.check_run_evidence(run, "c1", NOW).attributes
+
+
+def test_latest_attempts_keep_the_newest_and_note_an_earlier_pass():
+    runs = [
+        {"id": 1, "name": "test (rc.3)", "conclusion": "success"},
+        {"id": 5, "name": "test (rc.3)", "conclusion": "failure"},
+        {"id": 2, "name": "lint", "conclusion": "failure"},
+        {"id": 3, "name": "lint", "conclusion": "success"},
+    ]
+    latest = {run["name"]: (run["id"], passed) for run, passed in mappers.latest_attempts(runs)}
+    assert latest == {"test (rc.3)": (5, True), "lint": (3, False)}
+    flaky = mappers.check_run_evidence(runs[1], "c1", NOW, passed_before=True)
+    assert flaky.attributes["passed_before"] is True
+    assert flaky.attributes["matrix_base"] == "test"
+    assert "passed_before" not in mappers.check_run_evidence(runs[3], "c1", NOW).attributes

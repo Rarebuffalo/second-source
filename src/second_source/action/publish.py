@@ -63,7 +63,13 @@ def awaiting_ci(report: PullRequestReport) -> bool:
 # Unverifiable because CI failed where the claim's wording or commit leaves room (a local or
 # partial run, or a failure only on one of two commits): not a contradiction, but not green.
 CI_FAILED_REASONS = frozenset(
-    {"CI_FAILED_LOCAL_CLAIM", "CI_FAILED_SUBSET_CLAIM", "CLAIM_COMMIT_AMBIGUOUS"}
+    {
+        "CI_FAILED_LOCAL_CLAIM",
+        "CI_FAILED_SUBSET_CLAIM",
+        "CLAIM_COMMIT_AMBIGUOUS",
+        "CI_JOB_FLAKY",
+        "CI_FAILED_SOME_VARIANTS",
+    }
 )
 
 

@@ -816,3 +816,49 @@ def test_our_own_check_never_counts_even_under_a_wide_declared_pattern(engine):
     evidence = [declared("Second Source", "failure"), declared("gate", "success")]
     result = verdict(engine, claim(TESTS_PASS, ref=SHA), evidence, hours=12)
     assert (result.result, result.reasons) == (Result.VERIFIED, ("ALL_MATCHING_CI_JOBS_PASSED",))
+
+
+def _with(evidence, **attributes):
+    return Evidence(
+        evidence.record_type,
+        evidence.external_ref,
+        evidence.observed_at,
+        {**evidence.attributes, **attributes},
+        version=evidence.version,
+    )
+
+
+def test_a_job_that_passed_then_failed_on_the_commit_is_flaky_not_false(engine):
+    # Run 3 audit, wqty123/dsh-browser#336: "test (DSH 0.2.2-rc.3)" passed at 17:53 and failed
+    # at 18:11 on the same commit; only the newest attempt was kept, and the claim was called
+    # false.
+    flaky = _with(check_result("test", "failure", run_id=2), passed_before=True)
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [flaky], hours=12)
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("CI_JOB_FLAKY",))
+    # Without an earlier pass it is a contradiction, as before.
+    failed = check_result("test", "failure", run_id=2)
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [failed], hours=12)
+    assert (result.result, result.reasons) == (Result.CONTRADICTED, ("CI_JOB_FAILED",))
+
+
+def test_failures_in_only_some_matrix_variants_are_not_a_contradiction(engine):
+    # Run 3 audit, tobiashochguertel/webssh.sh#1: "pytest passed" locally; CI failed on
+    # Python 3.8 and 3.9 on Ubuntu only, and passed on every other variant.
+    def job(name, conclusion, run_id):
+        return _with(check_result(name, conclusion, run_id=run_id), matrix_base="test")
+
+    evidence = [
+        job("test (ubuntu-latest, 3.8)", "failure", 1),
+        job("test (ubuntu-latest, 3.9)", "failure", 2),
+        job("test (ubuntu-latest, 3.12)", "success", 3),
+        job("test (windows-latest, 3.8)", "success", 4),
+    ]
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), evidence, hours=12)
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("CI_FAILED_SOME_VARIANTS",))
+    # Every variant failed: a contradiction (UseTrace-SI/trace-cli#10 stays caught).
+    all_failed = [
+        job("test (ubuntu-latest, 3.8)", "failure", 1),
+        job("test (macos, 3.8)", "failure", 2),
+    ]
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), all_failed, hours=12)
+    assert (result.result, result.reasons) == (Result.CONTRADICTED, ("CI_JOB_FAILED",))

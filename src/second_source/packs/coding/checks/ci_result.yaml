@@ -6,7 +6,14 @@
 #
 # Re-runs: the source keys each result by commit and job name and uses the run id as the
 # version, so de-duplication keeps only the newest run of every job. A flaky job that failed
-# and then passed on re-run counts as passed.
+# and then passed on re-run counts as passed. One that passed and then failed on the same
+# commit (passed_before) is flaky too: UNVERIFIABLE with CI_JOB_FLAKY, never a contradiction
+# (run 3 audit, dsh-browser#336).
+#
+# Matrix variants: when the only failures are some variants of a matrix job whose other
+# variants passed ("test (ubuntu, 3.8)" failed, "test (ubuntu, 3.12)" passed), the failure is
+# specific to an environment the claim may never have covered: UNVERIFIABLE with
+# CI_FAILED_SOME_VARIANTS (run 3 audit, webssh.sh#1). The report names the failed jobs.
 # Cancelled, timed-out, skipped and neutral results are neither passes nor failures (a timeout
 # is usually the runner, not the code).
 #
@@ -52,7 +59,7 @@
 # Claims with a single commit (commit messages, comments, PRs without later commits) behave as
 # before: `final_ref` is absent and both views are the same commit.
 id: coding.ci_result
-version: 2.0.0
+version: 2.1.0
 kind: state
 level: L4
 applies_to: [TESTS_PASS, BUILD_OK, LINT_OK]
@@ -89,7 +96,23 @@ derive:
   failed_ref: "at_ref.filter(c, c.status == 'completed' && has(c.conclusion) && c.conclusion == 'failure')"
   failed_final: "at_final.filter(c, c.status == 'completed' && has(c.conclusion) && c.conclusion == 'failure')"
   failed_somewhere: "size(failed_ref) > 0 || size(failed_final) > 0"
-  failed_everywhere: "size(failed_ref) > 0 && size(failed_final) > 0"
+  # A hard failure: not flaky on this commit, and no other variant of the same matrix job
+  # passed on it.
+  hard_ref: >-
+    failed_ref.filter(f, !(has(f.passed_before) && f.passed_before) &&
+    !relevant.exists(p, p.ref == f.ref && p.name != f.name && has(p.matrix_base) &&
+    has(f.matrix_base) && p.matrix_base == f.matrix_base && p.status == 'completed' &&
+    has(p.conclusion) && p.conclusion == 'success'))
+  hard_final: >-
+    failed_final.filter(f, !(has(f.passed_before) && f.passed_before) &&
+    !relevant.exists(p, p.ref == f.ref && p.name != f.name && has(p.matrix_base) &&
+    has(f.matrix_base) && p.matrix_base == f.matrix_base && p.status == 'completed' &&
+    has(p.conclusion) && p.conclusion == 'success'))
+  hard_somewhere: "size(hard_ref) > 0 || size(hard_final) > 0"
+  hard_everywhere: "size(hard_ref) > 0 && size(hard_final) > 0"
+  flaky: >-
+    failed_ref.exists(f, has(f.passed_before) && f.passed_before) ||
+    failed_final.exists(f, has(f.passed_before) && f.passed_before)
   running: "at_final.filter(c, c.status != 'completed')"
   passed: "at_final.filter(c, c.status == 'completed' && has(c.conclusion) && c.conclusion == 'success')"
   total: "size(at_final)"
@@ -129,8 +152,10 @@ outcomes:
     reason: AWAITING_CI
   - {when: "failed_somewhere && local", result: UNVERIFIABLE, reason: CI_FAILED_LOCAL_CLAIM}
   - {when: "failed_somewhere && subset", result: UNVERIFIABLE, reason: CI_FAILED_SUBSET_CLAIM}
-  - {when: "failed_everywhere", result: CONTRADICTED, reason: CI_JOB_FAILED}
-  - {when: "failed_somewhere", result: UNVERIFIABLE, reason: CLAIM_COMMIT_AMBIGUOUS}
+  - {when: "hard_everywhere", result: CONTRADICTED, reason: CI_JOB_FAILED}
+  - {when: "hard_somewhere", result: UNVERIFIABLE, reason: CLAIM_COMMIT_AMBIGUOUS}
+  - {when: "failed_somewhere && flaky", result: UNVERIFIABLE, reason: CI_JOB_FLAKY}
+  - {when: "failed_somewhere", result: UNVERIFIABLE, reason: CI_FAILED_SOME_VARIANTS}
   # CI may not have started yet, or may still be running.
   - {when: "awaiting", result: PENDING, reason: AWAITING_CI}
   - {when: "size(ci_records) == 0", result: UNVERIFIABLE, reason: NO_CI_RECORDS}

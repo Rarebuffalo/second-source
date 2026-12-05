@@ -44,6 +44,11 @@ AGENT_QUERIES: dict[str, str] = {
 OWN_OWNERS = frozenset({"rarebuffalo"})
 HOURS_PER_AGENT = 4
 PAGE_SIZE = 50
+# Search's default "best match" order put open PRs first: in sampler 1 every Claude Code PR and
+# 73% of Cursor PRs were open (accuracy-methodology-1, 2026-12-05). Ordering by creation time
+# within the hour is unrelated to whether a PR was later merged or closed.
+SEARCH_ORDER = {"sort": "created", "order": "asc"}
+SAMPLER_VERSION = 2
 SEARCH_PACE_SECONDS = 2.5
 SEARCH_BACKOFF_SECONDS = 65
 SEARCH_RETRIES = 3
@@ -104,6 +109,7 @@ def discover(
             shortfall[agent] = per_agent - taken
     header = {
         "source": "github_search",
+        "sampler": SAMPLER_VERSION,
         "day": day.isoformat(),
         "seed": seed,
         "per_agent": per_agent,
@@ -135,7 +141,7 @@ def _search(
     for attempt in range(SEARCH_RETRIES + 1):
         sleep(SEARCH_PACE_SECONDS)
         try:
-            body = client.get("/search/issues", {"q": q, "per_page": PAGE_SIZE})
+            body = client.get("/search/issues", {"q": q, "per_page": PAGE_SIZE, **SEARCH_ORDER})
             break
         except RateLimited:
             if attempt == SEARCH_RETRIES:
