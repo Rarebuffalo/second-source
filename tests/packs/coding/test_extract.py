@@ -738,8 +738,9 @@ def test_checks_run_on_the_touched_files_have_subset_scope(text):
         "`config.db` now takes a Kysely client; only its own db test passed one.",
         # ntilde#1136: a test run, not tests added.
         "Ran the suite: passed 62 tests covering the checksum gate.",
-        # skilllite#184: a spec given to the agent, "code change" is a noun.
-        "- [x] `spec/testing-policy.md` (required for any code change)",
+        # brewmble#17: a doc file the new test reads, not one the PR changed.
+        "- The new `test_full_upgrade_command_matches_documented_sudoers_rule` reads "
+        "`daemon/README.md`.",
         # phins#784: a data file under docs/ is not documentation.
         "The only committed artifact is the catalog at `docs/platform_restore_catalog.json`.",
     ],
@@ -760,3 +761,27 @@ def test_a_docs_claim_records_the_files_it_names():
     (claim,) = extract_claims("pr-1", [body("Updated `docs/setup.md` and `README.md`.")])
     assert claim.type == DOCS_UPDATED
     assert claim.attributes["named_paths"] == "docs/setup.md\nREADME.md"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Run 3 re-run: correct docs claims lost when "new" and "change" were not edit verbs.
+        '- `AGENTS.md` has a new "Claude Code" section before "Setup for a new repository".',
+        "- **New `docs/en/direct-hire-company/new-jersey/newark/audible.md`**: English version.",
+        "New section 1b in `shot-diet-and-spatial/SKILL.md`:",
+        "- `CLAUDE.md`, CI section: the same, as three rules for the next change.",
+    ],
+)
+def test_loose_docs_claims_are_read_and_checked_against_the_files_they_name(text):
+    (claim,) = extract_claims("pr-1", [body(text)])
+    assert claim.type == DOCS_UPDATED and claim.attributes["named_paths"]
+
+
+def test_a_loose_docs_claim_names_its_file():
+    # skilllite#184: "code change" is a noun; the claim is kept, and the docs check finds that
+    # spec/testing-policy.md did not change (named_paths), so it is not verified.
+    (claim,) = extract_claims(
+        "pr-1", [body("- [x] `spec/testing-policy.md` (required for any code change)")]
+    )
+    assert claim.attributes["named_paths"] == "spec/testing-policy.md"

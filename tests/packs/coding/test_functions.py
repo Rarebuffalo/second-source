@@ -3,6 +3,7 @@
 import pytest
 
 from second_source.core.expr import Evaluator, FunctionRegistry
+from second_source.packs.coding import functions
 from second_source.packs.coding.functions import (
     env_matches,
     is_build_check,
@@ -212,3 +213,31 @@ def test_ci_test_and_lint_config_paths(path, ci, test_config, lint_config):
         test_config,
         lint_config,
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "named", "expected"),
+    [
+        ("daemon/README.md", "README.md", True),
+        ("README.md", "./README.md", True),
+        ("docs/xREADME.md", "README.md", False),
+        # Run 3 re-run: a directory (prism-ui#20), an elision (skilllite#184), a page route
+        # (orchestkit#5518), a directory without its slash.
+        ("docs/bible/IDENTITY.md", "docs/bible/", True),
+        ("other/docs/bible/x.md", "docs/bible/", True),
+        ("docs/bibles/x.md", "docs/bible/", False),
+        ("tasks/TASK-2026-082-x/STATUS.md", "tasks/.../STATUS.md", True),
+        ("other/TASK-1/STATUS.md", "tasks/.../STATUS.md", False),
+        ("site/content/docs/skills/glyph.mdx", "/docs/skills/glyph", True),
+        ("docs/guide/setup.md", "docs/guide", True),
+        ("docs/setup.md.bak", "docs/setup.md", False),
+        ("docs/a.md", "/", False),
+    ],
+)
+def test_path_named(path, named, expected):
+    assert functions.path_named(path, named) is expected
+
+
+def test_a_gitkeep_is_not_documentation():
+    # Run 3 audit, Intune-guides#4: an empty placeholder in a docs directory.
+    assert not functions.is_doc_path("docs/device-enrollment/x/.gitkeep")

@@ -750,17 +750,20 @@ _ADD_VERB = re.compile(
     r"\b(add|adds|added|create|creates|created|new|introduce|introduces|introduced|"
     r"extend|extends|extended|expand|expands|expanded|wrote|write|writes)\b"
 )
-# "change" and "new" are left out: as nouns and adjectives they describe something else ("required
-# for any code change", "the new `test_x` reads `README.md`"; run 3 audit).
+# "new" and "change" are loose ("has a new section", "required for any code change"), but a
+# docs claim must also name a file that changed (docs_updated.yaml), which keeps the loose ones
+# honest. Leaving them out lost 13 correct claims in the run 3 re-run.
 _EDIT_VERB = re.compile(
-    r"\b(add|adds|added|create|creates|created|update|updates|updated|modify|modifies|"
-    r"modified|changed|edit|edits|edited|fix|fixes|fixed|correct|corrects|"
+    r"\b(add|adds|added|create|creates|created|new|update|updates|updated|modify|modifies|"
+    r"modified|change|changes|changed|edit|edits|edited|fix|fixes|fixed|correct|corrects|"
     r"corrected|rewrite|rewrites|rewrote|document|documents|documented|expand|expands|"
     r"expanded|extend|extends|extended|improve|improves|improved|wrote|write|writes)\b"
 )
-# Paths named only as a reference ("as described in `README.md`") are not changes.
+# Paths named only as a reference ("as described in `README.md`", "the new test reads
+# `daemon/README.md`"; run 3 audit, brewmble#17) are not changes.
 _REFERENCE_BEFORE = re.compile(
-    r"\b(per|see|from|according to|described in|referenced in|following|like)\s*$"
+    r"\b(per|see|from|according to|described in|referenced in|following|like|reads|read by|"
+    r"references|mentions|cites|links to|points to)\s*$"
 )
 _ADDED_SECTION = re.compile(r"\b(new|added|created)\b")
 

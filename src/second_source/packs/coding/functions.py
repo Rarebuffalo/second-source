@@ -130,7 +130,10 @@ def is_test_path(path: str) -> bool:
 _CHANGELOG_FRAGMENT = re.compile(
     r"^\.?(changelogs?|changes|newsfragments|changelog\.d|changeset)/|(^|/)changelog_entry\.ya?ml$"
 )
-_NOT_DOC = re.compile(r"\.(json|ya?ml|csv|tsv|xml|toml|lock|db|sqlite|parquet)$|(^|/)prompts?/")
+# Data, prompts, and empty placeholders (.gitkeep) are not documentation, wherever they live.
+_NOT_DOC = re.compile(
+    r"\.(json|ya?ml|csv|tsv|xml|toml|lock|db|sqlite|parquet)$|(^|/)prompts?/|(^|/)\.gitkeep$"
+)
 
 
 def is_doc_path(path: str) -> bool:
@@ -140,13 +143,47 @@ def is_doc_path(path: str) -> bool:
     return bool(_DOC_PATH.search(lowered)) and not _NOT_DOC.search(lowered)
 
 
+_ELISION = re.compile(r"/(?:\.\.\.|\u2026)/")
+_EXTENSION = re.compile(r"\.[a-z0-9]{1,6}$")
+
+
+def _strip_root(name: str) -> str:
+    while name.startswith(("./", "/")):
+        name = name.removeprefix("./").removeprefix("/")
+    return name
+
+
+def _ends_with(path: str, name: str) -> bool:
+    return path == name or path.endswith("/" + name)
+
+
+def _one_named(path: str, name: str) -> bool:
+    if len(parts := _ELISION.split(name, maxsplit=1)) == 2:
+        # "tasks/.../STATUS.md": the start as a directory, the end as a suffix.
+        head, tail = parts
+        return ("/" + _strip_root(head) + "/") in ("/" + path) and _ends_with(path, tail)
+    name = _strip_root(name)
+    if not name:
+        return False
+    if name.endswith("/"):  # a directory: "docs/bible/"
+        return ("/" + name) in ("/" + path)
+    if _ends_with(path, name):
+        return True
+    if not _EXTENSION.search(name):
+        # No extension: a directory written without the slash, or a page route
+        # ("/docs/skills/glyph" for docs/site/content/docs/skills/glyph.mdx).
+        return ("/" + name + "/") in ("/" + path) or _ends_with(_EXTENSION.sub("", path), name)
+    return False
+
+
 def path_named(path: str, named: str) -> bool:
     """Whether ``path`` (a changed file) is one of ``named`` (paths a claim names, one per
-    line), matched case-insensitively and by suffix: a claim naming ``README.md`` is about
-    ``README.md`` or ``daemon/README.md``."""
+    line), matched case-insensitively: by suffix (``README.md`` is about ``daemon/README.md``),
+    as a directory (``docs/bible/``), across an elision (``tasks/.../STATUS.md``), or, for a
+    name without an extension, as a page route (``/docs/skills/glyph``)."""
     lowered = path.lower()
     return any(
-        lowered == name or lowered.endswith("/" + name.lstrip("./"))
+        _one_named(lowered, name)
         for name in (line.strip().lower() for line in named.splitlines())
         if name
     )
