@@ -847,6 +847,20 @@ def test_a_job_that_passed_then_failed_on_the_commit_is_flaky_not_false(engine):
     assert (result.result, result.reasons) == (Result.CONTRADICTED, ("CI_JOB_FAILED",))
 
 
+def test_a_job_that_failed_while_installing_is_not_a_contradiction(engine):
+    # Run 3 audit, Indigo-Digital/bynder-shopify-integration#36: test, lint and type-check all
+    # failed at "Install dependencies" on a PR that changed no package files; no test ran.
+    setup = _with(
+        check_result("test", "failure"), failed_step="Install dependencies", setup_failed=True
+    )
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [setup], hours=12)
+    assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("CI_FAILED_IN_SETUP",))
+    # A job that failed at its test step still contradicts.
+    tests = _with(check_result("test", "failure"), failed_step="Run tests")
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), [tests], hours=12)
+    assert (result.result, result.reasons) == (Result.CONTRADICTED, ("CI_JOB_FAILED",))
+
+
 def test_failures_in_only_some_matrix_variants_are_not_a_contradiction(engine):
     # Run 3 audit, tobiashochguertel/webssh.sh#1: "pytest passed" locally; CI failed on
     # Python 3.8 and 3.9 on Ubuntu only, and passed on every other variant.

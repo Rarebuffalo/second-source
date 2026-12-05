@@ -308,3 +308,83 @@ def test_a_claims_opening_and_final_commits_are_fetched_together(fake_github):
     assert len(refs) == 8
     assert all((f"a{n}" in refs) == (f"b{n}" in refs) for n in range(5))
     assert source._left_out == {"commits with CI claims": 2}
+
+
+def test_a_failed_actions_job_has_its_failing_step_read(fake_github):
+    # Run 3 audit, bynder-shopify-integration#36: every job failed at "Install dependencies".
+    runs = {
+        "total_count": 3,
+        "check_runs": [
+            {
+                "id": 301,
+                "name": "test",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"slug": "github-actions"},
+            },
+            {
+                "id": 302,
+                "name": "lint",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"slug": "github-actions"},
+            },
+            # Another CI's failure has no Actions job to read.
+            {
+                "id": 303,
+                "name": "ci/circle",
+                "status": "completed",
+                "conclusion": "failure",
+                "app": {"slug": "circleci-checks"},
+            },
+        ],
+    }
+    steps = [
+        {"name": "Set up job", "conclusion": "success"},
+        {"name": "Install dependencies", "conclusion": "failure"},
+        {"name": "Run tests", "conclusion": "skipped"},
+    ]
+    fake = fake_github(
+        {
+            "/repos/Octo/App/commits/c1/check-runs": runs,
+            "/repos/Octo/App/commits/c2/check-runs": {"total_count": 0, "check_runs": []},
+            "/repos/Octo/App/actions/jobs/301": {"id": 301, "steps": steps},
+            # 302 is unreadable (404): its failure counts as before.
+        }
+    )
+    source = make_source(fake)
+    loaded = source.load(REF)
+    result = source.fetch_evidence(loaded, [claim("TESTS_PASS", ref="c1")], {"check_result"})
+    by_name = {r.attributes["name"]: r.attributes for r in result.records}
+    assert by_name["test"]["failed_step"] == "Install dependencies"
+    assert by_name["test"]["setup_failed"] is True
+    assert "setup_failed" not in by_name["lint"]
+    assert "failed_step" not in by_name["ci/circle"]
+    assert result.stale == set()
+    assert "/repos/Octo/App/actions/jobs/303" not in fake.requested
+
+
+def test_failed_job_steps_are_read_for_a_few_jobs_only(fake_github, monkeypatch):
+    from second_source.sources.github import source as source_module
+
+    monkeypatch.setattr(source_module, "MAX_FAILED_JOBS_READ", 1)
+    failed = [
+        {
+            "id": 400 + i,
+            "name": f"test {i}",
+            "status": "completed",
+            "conclusion": "failure",
+            "app": {"slug": "github-actions"},
+        }
+        for i in range(3)
+    ]
+    fake = fake_github(
+        {
+            "/repos/Octo/App/commits/c1/check-runs": {"total_count": 3, "check_runs": failed},
+            "/repos/Octo/App/commits/c2/check-runs": {"total_count": 0, "check_runs": []},
+        }
+    )
+    source = make_source(fake)
+    loaded = source.load(REF)
+    source.fetch_evidence(loaded, [claim("TESTS_PASS", ref="c1")], {"check_result"})
+    assert sum("/actions/jobs/" in path for path in fake.requested) == 1

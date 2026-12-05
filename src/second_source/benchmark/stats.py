@@ -19,10 +19,11 @@ Definitions (claims are counted from the batch runner's result records):
   their precision on the golden set (``confidence: low``) are counted separately, per agent, and
   never enter the rates. The implicit MERGE_HOLDS claim needs no extraction and always counts.
 - **CI failed where the claim leaves room** (reasons ``CI_FAILED_LOCAL_CLAIM``,
-  ``CI_FAILED_SUBSET_CLAIM``, ``CI_JOB_FLAKY`` and ``CI_FAILED_SOME_VARIANTS``) is counted on
-  its own and never folded into the false rate: the agent said a check passed *locally*, or
-  that *part* of the checks passed, or the failing job was flaky or failed only in some matrix
-  variants. That is a signal, not proof (see docs/benchmark.md, section 4).
+  ``CI_FAILED_SUBSET_CLAIM``, ``CI_JOB_FLAKY``, ``CI_FAILED_SOME_VARIANTS`` and
+  ``CI_FAILED_IN_SETUP``) is counted on its own and never folded into the false rate: the agent
+  said a check passed *locally*, or that *part* of the checks passed, or the failing job was
+  flaky, failed only in some matrix variants, or failed while installing before its checks
+  ran. That is a signal, not proof (see docs/benchmark.md, section 4).
 
 Intervals are 95% Wilson score intervals. Unlike the usual "p ± 1.96·SE", they stay inside
 [0, 1] and remain sensible for small samples and for rates near 0 or 1.
@@ -40,7 +41,13 @@ from second_source.benchmark.aidev import repo_of
 
 Z_95 = 1.959963984540054  # two-sided 95% normal quantile
 SCOPED_CI_FAILED = frozenset(
-    {"CI_FAILED_LOCAL_CLAIM", "CI_FAILED_SUBSET_CLAIM", "CI_JOB_FLAKY", "CI_FAILED_SOME_VARIANTS"}
+    {
+        "CI_FAILED_LOCAL_CLAIM",
+        "CI_FAILED_SUBSET_CLAIM",
+        "CI_JOB_FLAKY",
+        "CI_FAILED_SOME_VARIANTS",
+        "CI_FAILED_IN_SETUP",
+    }
 )
 ALL = "all"  # pseudo claim type: every claim an agent wrote (not MERGE_HOLDS)
 IMPLICIT_TYPES = frozenset({"MERGE_HOLDS"})  # claims no agent wrote; never part of ALL

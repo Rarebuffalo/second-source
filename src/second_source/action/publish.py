@@ -68,6 +68,7 @@ CI_FAILED_REASONS = frozenset(
         "CI_FAILED_SUBSET_CLAIM",
         "CLAIM_COMMIT_AMBIGUOUS",
         "CI_JOB_FLAKY",
+        "CI_FAILED_IN_SETUP",
         "CI_FAILED_SOME_VARIANTS",
     }
 )

@@ -93,6 +93,7 @@ Reports show reasons in words; the JSON output keeps the codes.
 | `CI_FAILED_SOME_VARIANTS` | some variants of a matching CI job failed while others passed (an environment the claim may not cover) |
 | `CI_JOB_FAILED` | a matching CI job failed |
 | `CI_JOB_FLAKY` | a matching CI job passed, then failed, on the same commit (flaky) |
+| `CI_FAILED_IN_SETUP` | a matching CI job failed while setting up (checkout, toolchain, installing dependencies), before its checks ran |
 | `CI_TIMEOUT` | CI did not finish in time |
 | `CLAIM_COMMIT_AMBIGUOUS` | CI failed on only one of the commits the claim could mean |
 | `CLOSE_PENDING` | merged; waiting for GitHub to close the issue |

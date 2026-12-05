@@ -76,6 +76,8 @@ REASON_TEXT = {
     "UNMATCHED_JOB_FAILED": "no CI job matched this claim, and another CI job failed",
     "CI_AWAITING_APPROVAL": "CI is waiting for a maintainer to approve it, so no job has run",
     "CI_JOB_FLAKY": "a matching CI job passed, then failed, on the same commit (flaky)",
+    "CI_FAILED_IN_SETUP": "a matching CI job failed while setting up (for example installing "
+    "dependencies), before its checks ran",
     "CI_FAILED_SOME_VARIANTS": (
         "some variants of a matching CI job failed while others passed (an environment the "
         "claim may not cover)"
@@ -284,7 +286,9 @@ def _collapsed(prepared: list[Row]) -> list[Row]:
 
 
 # Reasons whose row names the failed jobs (the reader needs them to act).
-NAMES_FAILED_JOBS = frozenset({"UNMATCHED_JOB_FAILED", "CI_JOB_FLAKY", "CI_FAILED_SOME_VARIANTS"})
+NAMES_FAILED_JOBS = frozenset(
+    {"UNMATCHED_JOB_FAILED", "CI_JOB_FLAKY", "CI_FAILED_SOME_VARIANTS", "CI_FAILED_IN_SETUP"}
+)
 
 
 def _failed_jobs(report: PullRequestReport, claim: Claim) -> tuple[str, ...]:

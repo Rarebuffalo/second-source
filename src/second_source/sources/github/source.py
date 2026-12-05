@@ -72,6 +72,9 @@ MAX_DEPLOYMENTS_PER_REF = 5
 MAX_ISSUES_PER_PR = 20  # two requests each
 MAX_CI_REFS_PER_PR = 8  # three requests each (check runs, statuses, workflow runs)
 MAX_DEPLOY_REFS_PER_PR = 4  # up to six requests each
+# Failed GitHub Actions jobs whose steps are read (one request each), to tell a job that failed
+# while installing from one whose tests failed. Jobs past the cap keep their plain failure.
+MAX_FAILED_JOBS_READ = 6
 
 
 _ORIGIN_RANK = {"body": 0, "title": 0, "commit": 1, "comment": 2}
@@ -143,6 +146,7 @@ class GitHubSource:
         # call. Reset on every call: the Action re-checks a PR after new commits.
         self._files: dict[str, list[Json]] = {}
         self._mapped: dict[str, list[Evidence]] = {}
+        self._jobs_read = 0
 
     # ---- step 1 ------------------------------------------------------------------------------
 
@@ -173,6 +177,7 @@ class GitHubSource:
         result = EvidenceResult()
         self._files = {}
         self._mapped = {}
+        self._jobs_read = 0
         self._left_out: dict[str, int] = {}
         fetchers = {
             "pr_state": self._pr_state,
@@ -263,7 +268,14 @@ class GitHubSource:
                 if (run.get("check_suite") or {}).get("id") not in self._own_suites
             ]
             records.extend(
-                mappers.check_run_evidence(run, ref, now, self._job_names, passed_before=passed)
+                mappers.check_run_evidence(
+                    run,
+                    ref,
+                    now,
+                    self._job_names,
+                    passed_before=passed,
+                    failed_step=self._failed_step(loaded, run),
+                )
                 for run, passed in mappers.latest_attempts(runs)
             )
             combined = self.client.get(f"{self._base(loaded)}/commits/{ref}/status")
@@ -272,6 +284,25 @@ class GitHubSource:
                 for status in combined.get("statuses", [])
             )
         return records
+
+    def _failed_step(self, loaded: LoadedPullRequest, run: Json) -> str | None:
+        """The step a failed GitHub Actions job failed at (its check run id is its job id), or
+        None when it is not such a job, past the cap, or unreadable. Without it a failure counts
+        as before, so an unreadable job never turns a contradiction into a pass."""
+        if run.get("conclusion") != "failure" or (run.get("app") or {}).get("slug") != (
+            "github-actions"
+        ):
+            return None
+        if self._jobs_read >= MAX_FAILED_JOBS_READ:
+            return None
+        self._jobs_read += 1
+        try:
+            job = self.client.get(f"{self._base(loaded)}/actions/jobs/{int(run['id'])}")
+        except RateLimited:
+            raise
+        except GitHubError:
+            return None
+        return mappers.first_failed_step(job) if isinstance(job, dict) else None
 
     def _workflow_runs(self, loaded: LoadedPullRequest, claims: Sequence[Claim]) -> list[Evidence]:
         records: list[Evidence] = []

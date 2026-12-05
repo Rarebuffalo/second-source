@@ -401,3 +401,42 @@ def test_latest_attempts_keep_the_newest_and_note_an_earlier_pass():
     assert flaky.attributes["passed_before"] is True
     assert flaky.attributes["matrix_base"] == "test"
     assert "passed_before" not in mappers.check_run_evidence(runs[3], "c1", NOW).attributes
+
+
+def test_setup_steps_are_told_apart_from_steps_that_run_checks():
+    for name in [
+        "Set up job",
+        "Install dependencies",
+        "Run actions/checkout@v4",
+        "Run pnpm/action-setup@v4",
+        "Setup Node",
+        "Restore cache",
+        "npm ci dependencies",
+    ]:
+        assert mappers.is_setup_step(name), name
+    for name in [
+        "Run tests",
+        "pytest",
+        "Install and test",
+        "Build",
+        "Lint",
+        "Run npm test",
+        "Type check",
+        "",
+    ]:
+        assert not mappers.is_setup_step(name), name
+    job = {
+        "steps": [
+            {"name": "Checkout", "conclusion": "success"},
+            {"name": "Install dependencies", "conclusion": "failure"},
+            {"name": "Test", "conclusion": "failure"},
+        ]
+    }
+    assert mappers.first_failed_step(job) == "Install dependencies"
+    assert mappers.first_failed_step({"steps": []}) is None
+    run = {"id": 9, "name": "test", "status": "completed", "conclusion": "failure"}
+    record = mappers.check_run_evidence(run, "c1", NOW, failed_step="Install dependencies")
+    assert record.attributes["setup_failed"] is True
+    record = mappers.check_run_evidence(run, "c1", NOW, failed_step="Run tests")
+    assert record.attributes["failed_step"] == "Run tests"
+    assert "setup_failed" not in record.attributes

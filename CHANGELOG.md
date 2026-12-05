@@ -13,6 +13,9 @@ writes for you.
   (`CI_JOB_FLAKY`), not contradicted. Every attempt of a job is now read, not only the latest.
 - Failures in only some variants of a matrix job whose other variants passed make the claim
   unverifiable (`CI_FAILED_SOME_VARIANTS`); a job failing in every variant still contradicts.
+- A CI job that failed while setting up (checkout, toolchain, installing dependencies) never
+  ran its checks: the claim is unverifiable (`CI_FAILED_IN_SETUP`), not contradicted. The steps
+  of up to 6 failed GitHub Actions jobs per PR are read, one API request each.
 - CI held for a maintainer's approval is reported as such (`CI_AWAITING_APPROVAL`), not as "no
   CI ran".
 - `bench discover` orders search results by creation time; the default order put open PRs

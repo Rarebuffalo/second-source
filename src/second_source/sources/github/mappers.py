@@ -164,6 +164,36 @@ def texts_from_pull(
 
 # A matrix job is named after its job with the matrix values appended: "check (3.12, ubuntu)".
 _MATRIX_SUFFIX = re.compile(r"\s*\([^()]*\)$")
+# A GitHub Actions step that prepares the job rather than running the project's checks. When
+# a job fails at such a step, its tests, build or lint never ran, so the failure says nothing
+# about the claim (run 3 audit, bynder-shopify-integration#36: "Install dependencies" failed
+# in every job, on a PR that changed no package files).
+_SETUP_STEP = re.compile(
+    r"^(set\s*up|setup|checkout|run actions/(checkout|setup-|cache)|run [\w.-]+/[\w.-]*setup"
+    r"|install|restore|cache|download|log\s*in|login|configure|prepare|initiali[sz]e)"
+    r"|\bdependenc",
+    re.IGNORECASE,
+)
+_CHECK_WORD = re.compile(
+    r"\b(tests?|pytest|jest|vitest|mocha|spec|e2e|build|compile|lint|check|typecheck|format)\b",
+    re.IGNORECASE,
+)
+MAX_STEP_NAME = 100
+
+
+def is_setup_step(name: str) -> bool:
+    """Whether a failed step's name says it prepares the job (checkout, toolchain, install,
+    cache) and does not also run a check ("Install and test" is not setup). A misnamed step
+    can only make a claim unverifiable, never contradicted."""
+    return bool(_SETUP_STEP.search(name)) and not _CHECK_WORD.search(name)
+
+
+def first_failed_step(job: Json) -> str | None:
+    """The name of the first failed step of a GitHub Actions job, if any."""
+    for step in job.get("steps") or []:
+        if isinstance(step, dict) and step.get("conclusion") == "failure":
+            return str(step.get("name") or "")[:MAX_STEP_NAME]
+    return None
 
 
 def declared_job_types(name: str, job_names: Mapping[str, Sequence[str]]) -> list[str]:
@@ -204,6 +234,7 @@ def check_run_evidence(
     job_names: Mapping[str, Sequence[str]] | None = None,
     *,
     passed_before: bool = False,
+    failed_step: str | None = None,
 ) -> Evidence:
     """One check run. Keyed by commit and job name; the run id is the version, so a re-run
     (which gets a new, larger id) replaces the older result during de-duplication.
@@ -235,6 +266,10 @@ def check_run_evidence(
                 "passed_before": True if passed_before else None,
                 # The job's name without matrix values: "test (ubuntu-latest, 3.8)" -> "test".
                 "matrix_base": _MATRIX_SUFFIX.sub("", run["name"]).lower() or None,
+                # A failed GitHub Actions job: the step it failed at, and whether that step
+                # only prepares the job (then its checks never ran).
+                "failed_step": failed_step,
+                "setup_failed": True if failed_step and is_setup_step(failed_step) else None,
             }
         ),
     )
