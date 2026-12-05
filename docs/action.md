@@ -187,7 +187,7 @@ Other comments, and commands from anyone else, are ignored.
 code you have reviewed, pin a full commit SHA and update it deliberately:
 
 ```yaml
-- uses: Rarebuffalo/second-source@852e2a6ed146f4d73c774f5bd9a1a67aa3e86e3b  # v0.5.1
+- uses: Rarebuffalo/second-source@7e69de3ebf0a5ccf7d2a24154eb8616c43cdc735  # v0.6.0
 ```
 
 Release notes are in the [changelog](../CHANGELOG.md).
