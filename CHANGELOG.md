@@ -9,6 +9,8 @@ writes for you.
 ## [Unreleased]
 
 ### Changed
+- The record comment is one line, with the details folded, when there is nothing to flag:
+  claims verified or still pending, no caution, no dispute.
 - A CI job that passed and then failed on the same commit is flaky: the claim is unverifiable
   (`CI_JOB_FLAKY`), not contradicted. Every attempt of a job is now read, not only the latest.
 - Failures in only some variants of a matrix job whose other variants passed make the claim

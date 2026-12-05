@@ -134,6 +134,11 @@ writes one comment per agent pull request:
   of the evidence they came from (CI job names and conclusions, changed paths and counts, issue
   states; never code). Most records are 1 to 5 KB.
 
+When there is nothing to flag (at least one claim verified, the others verified or still
+pending, no caution and no dispute), the comment is one line, such as "Second Source: 2
+verified.", with the table folded under "Claims and evidence". A contradicted or unverifiable
+claim, a caution or a dispute shows the table in full.
+
 When it is written:
 
 - Once a verdict on a claim the agent wrote is settled; never while waiting for CI. A

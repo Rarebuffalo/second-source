@@ -6,6 +6,7 @@ import httpx
 
 from second_source.action import record
 from second_source.action.publish import Outcome
+from second_source.core.model import Result
 from second_source.pipeline import check_pull_request
 from second_source.sources.github.client import GitHubClient
 from second_source.sources.github.source import GitHubSource
@@ -227,3 +228,54 @@ def test_a_second_concurrent_comment_deletes_itself(fake_github):
         ("POST", COMMENTS),
         ("DELETE", "/repos/Octo/App/issues/comments/91"),
     ]
+
+
+def _only(report, *types, caveats=None):
+    """The report with only claims of ``types`` (plus the merge claim), optionally with new
+    caveats on them."""
+    claims = tuple(c for c in report.claims if c.type in types or c.origin == "merge")
+    ids = {c.id for c in claims}
+    verdicts = tuple(
+        replace(v, caveats=caveats) if caveats is not None else v
+        for v in report.verdicts
+        if v.claim_id in ids
+    )
+    return replace(report, claims=claims, verdicts=verdicts)
+
+
+def test_a_pr_with_nothing_to_flag_gets_a_one_line_comment(fake_github):
+    _, _, report = setup(fake_github)
+    # Verified (with no caution) and pending claims only.
+    quiet = _only(report, "TESTS_PASS", "LINT_OK", "FIXES_ISSUE", caveats=())
+    assert record.nothing_to_flag(quiet)
+    body = record.comment_body(quiet, DONE)
+    assert "**Second Source: 3 verified.**" in body and "### " not in body
+    assert "<details><summary>Claims and evidence</summary>" in body
+    assert body.count("</details>") == 1
+    assert record.decode_record(body)["head_sha"] == report.head_sha
+    # A caution, an unverifiable claim or a dispute is shown in full.
+    assert not record.nothing_to_flag(_only(report, "TESTS_PASS"))  # NOT_INSPECTED caution
+    unverifiable = _only(report, "TESTS_PASS", "LINT_OK", caveats=())
+    lint = next(c.id for c in unverifiable.claims if c.type == "LINT_OK")
+    unverifiable = replace(
+        unverifiable,
+        verdicts=tuple(
+            replace(v, result=Result.UNVERIFIABLE) if v.claim_id == lint else v
+            for v in unverifiable.verdicts
+        ),
+    )
+    assert not record.nothing_to_flag(unverifiable)
+    disputed = replace(quiet, labels=("second-source: disputed",))
+    assert not record.nothing_to_flag(disputed)
+    assert "### 3 verified" in record.comment_body(disputed, DONE)
+    # Nothing verified yet: nothing to fold.
+    assert not record.nothing_to_flag(_only(report, "FIXES_ISSUE"))
+
+
+def test_a_cut_quiet_comment_still_closes_its_details(fake_github, monkeypatch):
+    _, _, report = setup(fake_github)
+    quiet = _only(report, "TESTS_PASS", "LINT_OK", caveats=())
+    monkeypatch.setattr(record, "MAX_COMMENT_BYTES", 1_200)
+    body = record.comment_body(quiet, DONE)
+    assert len(body.encode()) <= 1_200 and "too large to keep here" in body
+    assert body.count("<details>") == body.count("</details>") == 1

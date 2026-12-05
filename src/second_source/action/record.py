@@ -42,6 +42,7 @@ from datetime import datetime
 from typing import Any
 
 from second_source import __version__
+from second_source.action.commands import DISPUTED_LABEL
 from second_source.action.publish import CLOCK_SKEW, Outcome, summary_markdown
 from second_source.core.model import Result
 from second_source.packs import coding
@@ -154,23 +155,50 @@ def _cut_at_lines(text: str, budget: int) -> str:
     return "\n".join(kept)
 
 
+def nothing_to_flag(report: PullRequestReport) -> bool:
+    """At least one claim the agent wrote is verified and the rest are verified or still
+    pending, with no caution and no dispute. The comment is then one line with the details
+    folded away (R0 market review: noise is the first reason a workflow is removed); anything
+    contradicted, unverifiable, cautioned or disputed is shown in full."""
+    if DISPUTED_LABEL in report.labels:
+        return False
+    written = [report.verdict_for(claim) for claim in report.claims if claim.origin != "merge"]
+    return (
+        any(v.result is Result.VERIFIED for v in written)
+        and all(v.result in (Result.VERIFIED, Result.PENDING) for v in written)
+        and not any(v.caveats for v in written)
+    )
+
+
 def comment_body(report: PullRequestReport, outcome: Outcome) -> str:
     header = f"{COMMENT_MARKER} checked_at={report.checked_at.isoformat()} -->"
-    readable = f"### {outcome.title}\n\n{summary_markdown(report)}"
+    quiet = nothing_to_flag(report)
+    details = summary_markdown(report)
     commit = report.head_sha[:7] if report.head_sha else "unknown"
     when = report.checked_at.strftime("%Y-%m-%d %H:%M UTC")
     stamp = f"\n\n<sub>For commit `{commit}`, checked {when}.</sub>"
     footer = f"\n\n<sub>{RETENTION_NOTE}</sub>"
     record = f"\n{RECORD_START}{encode_record(build_record(report))}{RECORD_END}"
-    body = f"{header}\n{readable}{stamp}{footer}{record}"
+
+    def readable(text: str) -> str:
+        if quiet:
+            return (
+                f"**Second Source: {outcome.title}.**\n\n<details><summary>Claims and "
+                f"evidence</summary>\n\n{text}\n\n</details>"
+            )
+        return f"### {outcome.title}\n\n{text}"
+
+    body = f"{header}\n{readable(details)}{stamp}{footer}{record}"
     if len(body.encode()) > MAX_COMMENT_BYTES:
         # Too large to keep whole (a PR with hundreds of evidence records): keep the readable
-        # part, cut at a line end, and say so, rather than fail or cut the record mid-way.
+        # part, cut at a line end, and say so, rather than fail or cut the record mid-way. The
+        # cut is made inside the folded part, so its closing tag is never cut off.
         footer = f"\n\n<sub>{RETENTION_NOTE} The evidence was too large to keep here.</sub>"
         cut = "\n\n_(truncated)_"
-        budget = MAX_COMMENT_BYTES - len(f"{header}\n{stamp}{footer}{cut}".encode())
-        kept = _cut_at_lines(readable, budget)
-        body = f"{header}\n{kept}{cut if kept != readable else ''}{stamp}{footer}"
+        frame = readable("")
+        budget = MAX_COMMENT_BYTES - len(f"{header}\n{frame}{stamp}{footer}{cut}".encode())
+        kept = _cut_at_lines(details, budget)
+        body = f"{header}\n{readable(kept + (cut if kept != details else ''))}{stamp}{footer}"
     return body
 
 
