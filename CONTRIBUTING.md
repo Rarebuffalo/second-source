@@ -26,7 +26,12 @@ uv sync
 ```
 
 `scripts/check.sh` runs ruff lint, the ruff format check and the full test suite. It must pass
-before every commit, and CI runs the same checks on Python 3.12 and 3.13.
+before every commit, and CI runs the same checks on Python 3.12 and 3.13. To have git run it
+for you on every commit (and refuse anything under `private/`), enable the project's hooks once:
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ## How we work
 
