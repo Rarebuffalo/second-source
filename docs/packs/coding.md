@@ -230,5 +230,6 @@ claim is `UNVERIFIABLE` rather than guessed.
 - The heuristics for follow-up fixes and broken default-branch CI after merge are planned,
   but not in this version.
 - Model-assisted extraction is not included.
-- Per-repository configuration of patterns (for example a custom test job name) comes later,
-  through an optional config file.
+- Custom test, build and lint job names are set through the Action's `test-jobs`, `build-jobs`
+  and `lint-jobs` inputs. Other per-repository patterns (for example where tests or docs live)
+  come later, through an optional config file.

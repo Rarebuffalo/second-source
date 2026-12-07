@@ -48,6 +48,21 @@ Missing or ambiguous evidence always gives unverifiable, never contradicted. The
 of ways to reach contradicted, with their exceptions, is the table in
 [packs/coding.md](packs/coding.md); a test keeps that table and the code in step.
 
+### Fewer unverifiable claims
+
+Second Source never runs your code; it reads what CI recorded. Most "tests pass" and "lint
+passes" claims that stay unverifiable have one of two causes, and the repository can fix both:
+
+- **CI ran, but no job matched this claim** (`NO_MATCHING_CI_JOBS`). Jobs are matched by
+  name (the name GitHub shows for the job, not the names of its steps), so a job called
+  `verify`, `check` or `ci` that runs the tests in a step is not recognised. List such jobs
+  in the Action's `test-jobs`, `build-jobs` or `lint-jobs` input (see
+  [action.md](action.md#inputs)), or give them a name that says what they run, such as
+  `test` or `lint`.
+- **No CI ran on this commit** (`NO_CI_RECORDS`). Run your tests in a workflow on pull
+  requests. GitHub also deletes old check runs after a while, so old pull requests can lose
+  their evidence.
+
 ## Integrity guards and cautions
 
 A pull request can make CI pass by weakening the tests. When CI passed but the same pull
