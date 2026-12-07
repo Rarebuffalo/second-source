@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from second_source.benchmark.aidev import repo_of
+from second_source.report.render import guard_text
 
 Z_95 = 1.959963984540054  # two-sided 95% normal quantile
 SCOPED_CI_FAILED = frozenset(
@@ -51,6 +52,7 @@ SCOPED_CI_FAILED = frozenset(
 )
 ALL = "all"  # pseudo claim type: every claim an agent wrote (not MERGE_HOLDS)
 IMPLICIT_TYPES = frozenset({"MERGE_HOLDS"})  # claims no agent wrote; never part of ALL
+NO_REASON = "(none recorded)"  # an unverifiable claim without a reason, kept so totals add up
 
 # How a PR's several claims of one type combine into one outcome, strongest first.
 _OUTCOME_ORDER = (
@@ -215,8 +217,44 @@ def _testreceipt_cells(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     return {year: years[year].to_dict() for year in sorted(years)}
 
 
+def _unverifiable_reasons(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """Why claims could not be checked, over all agents, counted like the rest of the summary:
+    per PR and claim type, high-confidence claims only, and only where the PR's combined outcome
+    for that type is UNVERIFIABLE (so pending, scoped CI failures and withdrawn verifications are
+    not here). A PR counts once for each distinct reason its claims of that type carry, so the
+    reasons of one type can add up to more than its unverifiable PRs."""
+    prs: Counter[str] = Counter()
+    reasons: dict[str, Counter[str]] = defaultdict(Counter)
+    for record in records:
+        report = record.get("report")
+        if not report:
+            continue
+        by_type: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+        for claim in report["claims"]:
+            if claim.get("attributes", {}).get("confidence", "high") == "high":
+                by_type[claim["type"]].append(claim)
+        for kind, claims in by_type.items():
+            outcomes = [
+                outcome_of(c["result"], c["reasons"], bool(c.get("withdrawn"))) for c in claims
+            ]
+            if combine(outcomes) != "UNVERIFIABLE":
+                continue
+            prs[kind] += 1
+            found = {reason for c in claims for reason in c["reasons"]}
+            reasons[kind].update(found or {NO_REASON})
+    return {
+        # Most PRs first, ties by code: a set's order changes between runs (hash seed).
+        kind: {
+            "prs": prs[kind],
+            "reasons": dict(sorted(reasons[kind].items(), key=lambda item: (-item[1], item[0]))),
+        }
+        for kind in sorted(prs)
+    }
+
+
 def summarize(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """Aggregate runner result records into the published summary structure."""
+    records = list(records)  # read twice: per agent, and for the reasons breakdown
     agents: dict[str, AgentStats] = defaultdict(AgentStats)
     for record in records:
         stats = agents[record["dataset_agent"]]
@@ -263,6 +301,7 @@ def summarize(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
             for claim in record["report"]["claims"]
         ),
         "testreceipt_comparable": _testreceipt_cells(records),
+        "unverifiable_reasons": _unverifiable_reasons(records),
         "agents": {
             agent: {
                 "prs": stats.prs,
@@ -370,4 +409,27 @@ def to_markdown(summary: Mapping[str, Any], *, title: str = "Agent Claim Truth")
                 f"{rate} | {rate_without} |"
             )
         lines.append("")
+    lines += _reasons_markdown(summary.get("unverifiable_reasons") or {})
     return "\n".join(lines)
+
+
+def _reasons_markdown(breakdown: Mapping[str, Any]) -> list[str]:
+    if not breakdown:
+        return []
+    lines = [
+        "## Why PRs could not be checked",
+        "",
+        "All agents together. For each claim type, the PRs whose outcome was unverifiable and",
+        "the reasons their claims gave; a PR counts once per reason, and can give more than one,",
+        "so the reasons may add up to more than the PRs.",
+        "",
+        "| Claim | Unverifiable PRs | Reason | PRs |",
+        "|---|---:|---|---:|",
+    ]
+    for kind, data in breakdown.items():
+        for index, (reason, count) in enumerate(data["reasons"].items()):
+            shown = reason if reason == NO_REASON else f"{guard_text(reason)} (`{reason}`)"
+            first = (kind, str(data["prs"])) if index == 0 else ("", "")
+            lines.append(f"| {first[0]} | {first[1]} | {shown} | {count} |")
+    lines.append("")
+    return lines

@@ -153,6 +153,11 @@ every verdict from the saved claims and evidence with the current code, with no 
   rates near 0 or 1, where the normal approximation breaks.
 - Coverage: the share of PRs with the claim that were checkable at all, so a low contradiction rate cannot
   hide behind "we could check nothing".
+- **Why PRs could not be checked:** for each claim type, the PRs whose outcome was
+  unverifiable and the reasons their claims gave (codes and words, all agents together). A PR
+  counts once per reason and can give several, so the reasons may add up to more than the PRs.
+  Pending PRs, scoped CI failures and withdrawn verifications have their own columns and are
+  not in it.
 - Agent detection agreement with the dataset label (a free accuracy check of our detection).
 - Every summary records the sample file, seed, dataset revision, tool version and run dates.
 

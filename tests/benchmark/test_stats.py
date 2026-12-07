@@ -203,3 +203,58 @@ def test_rescore_mismatches_are_counted_and_shown():
     summary = summarize([record])
     assert summary["rescore_mismatches"] == 1
     assert "could not be reproduced" in to_markdown(summary)
+
+
+def test_unverifiable_reasons_are_counted_per_pr_and_type():
+    def pr(url, *claims):
+        return {"url": url, "dataset_agent": "codex", "report": {"agent": None, "claims": claims}}
+
+    low = {**claim("LINT_OK", "UNVERIFIABLE", "NO_CI_RECORDS"), "attributes": {"confidence": "low"}}
+    records = [
+        # Two claims, two reasons, one PR: each reason once, the PR once.
+        pr(
+            "https://github.com/a/one/pull/1",
+            claim("TESTS_PASS", "UNVERIFIABLE", "NO_MATCHING_CI_JOBS"),
+            claim("TESTS_PASS", "UNVERIFIABLE", "NO_MATCHING_CI_JOBS", "NO_CI_RESULTS"),
+            low,  # low confidence: not counted
+        ),
+        pr("https://github.com/a/two/pull/2", claim("TESTS_PASS", "UNVERIFIABLE", "NO_CI_RECORDS")),
+        # Decided by another claim of the same type: not unverifiable, so not here.
+        pr(
+            "https://github.com/a/three/pull/3",
+            claim("TESTS_PASS", "UNVERIFIABLE", "NO_CI_RECORDS"),
+            claim("TESTS_PASS", "VERIFIED", "ALL_MATCHING_CI_JOBS_PASSED"),
+        ),
+        # Scoped CI failure and pending are counted elsewhere.
+        pr("https://github.com/a/four/pull/4", claim("LINT_OK", "UNVERIFIABLE", "CI_JOB_FLAKY")),
+        pr("https://github.com/a/five/pull/5", claim("DOCS_UPDATED", "PENDING", "AWAITING_CI")),
+        pr("https://github.com/a/six/pull/6", claim("DOCS_UPDATED", "UNVERIFIABLE")),
+        {"url": "u7", "dataset_agent": "codex", "error": "not_found"},
+    ]
+    breakdown = summarize(records)["unverifiable_reasons"]
+    assert breakdown == {
+        "DOCS_UPDATED": {"prs": 1, "reasons": {"(none recorded)": 1}},
+        "TESTS_PASS": {
+            "prs": 2,
+            "reasons": {"NO_MATCHING_CI_JOBS": 1, "NO_CI_RESULTS": 1, "NO_CI_RECORDS": 1},
+        },
+    }
+    text = to_markdown(summarize(records))
+    assert "## Why PRs could not be checked" in text
+    no_match = "CI ran, but no job matched this claim (`NO_MATCHING_CI_JOBS`)"
+    # Ties in code order, so the table is the same on every run.
+    assert list(breakdown["TESTS_PASS"]["reasons"]) == [
+        "NO_CI_RECORDS",
+        "NO_CI_RESULTS",
+        "NO_MATCHING_CI_JOBS",
+    ]
+    assert f"|  |  | {no_match} | 1 |" in text
+    assert "| DOCS_UPDATED | 1 | (none recorded) | 1 |" in text
+
+
+def test_summarize_accepts_a_generator():
+    # The summary reads the records more than once; a generator must not run dry after the
+    # first pass (it did: code_versions came out empty).
+    summary = summarize(record for record in RECORDS)
+    assert summary["agents"]["codex"]["prs"] == 2
+    assert summary["code_versions"] == {"unknown/pack unknown": 3}
