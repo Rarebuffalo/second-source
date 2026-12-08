@@ -240,6 +240,31 @@ def job_matches(claim_type: str, job_name: str) -> bool:
     return classifier is not None and classifier(job_name)
 
 
+# A GitHub Actions step that prepares, packages or reports rather than running a check, even
+# when its name mentions one. All seen in run 3: "Setup Node for adapter tests", "Post
+# golangci-lint" (GitHub's clean-up step), "Pre-cache Playwright MCP server" (inside Copilot's
+# code review job), "Run npx playwright install", "upload workspace test log", "start
+# PostgreSQL for covered journal tests", "Save the host test builds".
+_NOT_A_CHECK_STEP = re.compile(
+    r"^(post|pre-?cache|set\s*up|setup|install|cache|restore|save|upload|download|report|start|"
+    r"stop|configure|prepare|archive|publish|generate|collect|print|show|log\s*in|login|"
+    r"checkout|deploy)(?![a-z])|(?<![a-z])(install|installs|installing|upload|cache)(?![a-z])"
+)
+# Building is the check for BUILD_OK, but a step that builds test fixtures runs no tests
+# ("Build Sylius Test Application", "Build dependency-free native tests").
+_BUILD_STEP = re.compile(r"^(build|compile|bundle)(?![a-z])")
+
+
+def step_matches(claim_type: str, step_name: str) -> bool:
+    """True if a CI step with this name runs the check this claim type is about. Used only for
+    jobs whose own names match nothing ("verify" running "Run npm test"), and stricter than
+    job names: a step must say it runs the check, not that it prepares for one."""
+    name = step_name.strip().lower()
+    if not job_matches(claim_type, name) or _NOT_A_CHECK_STEP.search(name):
+        return False
+    return claim_type == "BUILD_OK" or not _BUILD_STEP.search(name)
+
+
 # Repositories and environments ----------------------------------------------------------------
 
 
@@ -288,6 +313,7 @@ _FUNCTIONS = {
     "is_doc_path": is_doc_path,
     "path_named": path_named,
     "job_matches": job_matches,
+    "step_matches": step_matches,
     "same_repo": same_repo,
     "env_matches": env_matches,
 }

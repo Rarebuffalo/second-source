@@ -18,6 +18,7 @@ from second_source.packs.coding.functions import (
     normalise_environment,
     register,
     same_repo,
+    step_matches,
 )
 
 
@@ -149,6 +150,46 @@ def test_job_matches(claim_type, job, expected):
     assert job_matches(claim_type, job) is expected
 
 
+# Step names from run 3 (jobs named verify, check, validate, ci, "Python 3.14", ...).
+@pytest.mark.parametrize(
+    ("claim_type", "step", "expected"),
+    [
+        ("TESTS_PASS", "Run npm test", True),
+        ("TESTS_PASS", "Unit tests", True),
+        ("TESTS_PASS", "Pytest", True),
+        ("TESTS_PASS", "Run go test ./...", True),
+        ("TESTS_PASS", "Run cloud backend and integration test suite", True),
+        ("TESTS_PASS", "Smoke-test installed CLI", True),
+        ("LINT_OK", "golangci-lint", True),
+        ("LINT_OK", "Ruff", True),
+        ("LINT_OK", "Run npm run format:check", True),
+        ("BUILD_OK", "Build", True),
+        # Prepares, packages or reports: never a check, whatever it mentions.
+        ("TESTS_PASS", "Setup Node for adapter tests", False),
+        ("TESTS_PASS", "Set up test database", False),
+        ("TESTS_PASS", "Install FFmpeg for cloud media worker tests", False),
+        ("TESTS_PASS", "Install CBE and test tools", False),
+        ("TESTS_PASS", "Run npx playwright install --with-deps chromium", False),
+        ("TESTS_PASS", "Pre-cache Playwright MCP server in the background (Linux)", False),
+        ("TESTS_PASS", "upload workspace test log", False),
+        ("TESTS_PASS", "report free disk before the test build", False),
+        ("TESTS_PASS", "start PostgreSQL for covered journal tests", False),
+        ("TESTS_PASS", "Save the host test builds for the next runs", False),
+        ("TESTS_PASS", "Restore test cache", False),
+        ("LINT_OK", "Post golangci-lint", False),
+        # Building test fixtures runs no tests; for BUILD_OK building is the check.
+        ("TESTS_PASS", "Build Sylius Test Application", False),
+        ("TESTS_PASS", "Build dependency-free native tests", False),
+        # Words that are not checks at all.
+        ("TESTS_PASS", "Deploy", False),
+        ("TESTS_PASS", "attestation", False),
+        ("DOCS_UPDATED", "Run npm test", False),
+    ],
+)
+def test_step_matches(claim_type, step, expected):
+    assert step_matches(claim_type, step) is expected
+
+
 def test_same_repo_ignores_case_and_whitespace():
     assert same_repo("Octo/Infra", "octo/infra ")
     assert not same_repo("octo/infra", "octo/app")
@@ -181,6 +222,7 @@ def test_two_argument_helpers_work_in_expressions():
     evaluator = Evaluator(registry)
     assert evaluator.evaluate_bool("same_repo('A/B', 'a/b')", {})
     assert evaluator.evaluate_bool("job_matches('TESTS_PASS', 'jest')", {})
+    assert evaluator.evaluate_bool("step_matches('TESTS_PASS', 'Run npm test')", {})
 
 
 def test_functions_are_callable_from_expressions():
