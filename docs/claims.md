@@ -54,11 +54,12 @@ Second Source never runs your code; it reads what CI recorded. Most "tests pass"
 passes" claims that stay unverifiable have one of two causes, and the repository can fix both:
 
 - **CI ran, but no job matched this claim** (`NO_MATCHING_CI_JOBS`). Jobs are matched by
-  name (the name GitHub shows for the job, not the names of its steps), so a job called
-  `verify`, `check` or `ci` that runs the tests in a step is not recognised. List such jobs
-  in the Action's `test-jobs`, `build-jobs` or `lint-jobs` input (see
-  [action.md](action.md#inputs)), or give them a name that says what they run, such as
-  `test` or `lint`.
+  name. When none matches, the steps of GitHub Actions jobs are read too, so a job called
+  `verify` with a step "Run npm test" is found; but steps can only verify a claim, never
+  contradict it, and other CI systems have no steps to read. For a definite answer either
+  way, list such jobs in the Action's `test-jobs`, `build-jobs` or `lint-jobs` input (see
+  [action.md](action.md#inputs)), or give them a name that says what they run, such as `test`
+  or `lint`.
 - **No CI ran on this commit** (`NO_CI_RECORDS`). Run your tests in a workflow on pull
   requests. GitHub also deletes old check runs after a while, so old pull requests can lose
   their evidence.
@@ -101,12 +102,14 @@ Reports show reasons in words; the JSON output keeps the codes.
 | Code | Shown as |
 |---|---|
 | `ALL_MATCHING_CI_JOBS_PASSED` | every matching CI job passed |
+| `ALL_MATCHING_CI_STEPS_PASSED` | no CI job is named for this check, but the steps that run it passed |
 | `AWAITING_CI` | waiting for CI to finish |
 | `CI_AWAITING_APPROVAL` | CI is waiting for a maintainer to approve it, so no job has run |
 | `CI_FAILED_LOCAL_CLAIM` | CI failed, but the claim was about a local run |
 | `CI_FAILED_SUBSET_CLAIM` | CI failed, but the claim covered only part of the checks |
 | `CI_FAILED_SOME_VARIANTS` | some variants of a matching CI job failed while others passed (an environment the claim may not cover) |
 | `CI_JOB_FAILED` | a matching CI job failed |
+| `CI_STEP_FAILED` | no CI job is named for this check, and a step that runs it failed |
 | `NAMED_DOC_NOT_CHANGED` | the documentation file the claim names is not among the PR's changed files |
 | `CI_JOB_FLAKY` | a matching CI job passed, then failed, on the same commit (flaky) |
 | `CI_FAILED_IN_SETUP` | a matching CI job failed while setting up (checkout, toolchain, installing dependencies), before its checks ran |

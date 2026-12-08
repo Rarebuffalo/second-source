@@ -18,6 +18,13 @@ still runs when CI finishes and daily.
 - `second-source audit owner/repo`: checks a repository's recent agent pull requests (by
   default those updated in the last 30 days, at most 20) and summarises the verdicts and the
   reasons claims could not be checked. `--json` prints every report.
+- CI steps: when no CI job matches a "tests pass", "build succeeds" or "lint passes" claim by
+  name, the steps of the commit's GitHub Actions jobs are read (one request per workflow run,
+  at most 6 per pull request), so a job named `verify` that runs "Run npm test" counts. Steps
+  that set up, install, cache, upload or clean up never count. Steps can only verify
+  (`ALL_MATCHING_CI_STEPS_PASSED`); a failed step gives unverifiable (`CI_STEP_FAILED`),
+  never contradicted. Claims with a job matching by name are judged as before.
+- `bench summarize` reports why PRs could not be checked, per claim type and reason.
 
 ### Changed
 - Claim reading, from a hand audit of all 181 verified claims in run 3: struck-through text

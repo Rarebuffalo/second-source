@@ -64,6 +64,9 @@ GUARD_TEXT = {
 # codes. A reason missing here is shown as its code (tests keep this table complete).
 REASON_TEXT = {
     "ALL_MATCHING_CI_JOBS_PASSED": "every matching CI job passed",
+    "ALL_MATCHING_CI_STEPS_PASSED": "no CI job is named for this check, but the steps that run"
+    " it passed",
+    "CI_STEP_FAILED": "no CI job is named for this check, and a step that runs it failed",
     "AWAITING_CI": "waiting for CI to finish",
     "CI_JOB_FAILED": "a matching CI job failed",
     "CI_FAILED_LOCAL_CLAIM": "CI failed, but the claim was about a local run",

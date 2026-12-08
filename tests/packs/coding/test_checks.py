@@ -903,3 +903,142 @@ def test_ci_held_for_approval_is_not_reported_as_no_ci(engine):
     held = workflow("CI", status="completed", conclusion="action_required")
     result = verdict(engine, claim(TESTS_PASS, ref=SHA), [held], hours=12)
     assert (result.result, result.reasons) == (Result.UNVERIFIABLE, ("CI_AWAITING_APPROVAL",))
+
+
+# ---- steps of jobs whose names match nothing (ci_result 2.3.0) --------------------------------
+
+
+def job_with_steps(name, conclusion, steps, *, ref=SHA, run_id=1):
+    """A GitHub Actions job with its steps, as the source keeps them when no job matches."""
+    record = check_result(name, conclusion, ref=ref, run_id=run_id)
+    record.attributes["steps"] = [
+        {"name": step, "conclusion": result} if result else {"name": step} for step, result in steps
+    ]
+    return record
+
+
+@pytest.mark.parametrize(
+    ("claim_type", "evidence", "expected", "reason"),
+    [
+        # A job named "verify" that runs the tests in a step.
+        (
+            TESTS_PASS,
+            [
+                job_with_steps(
+                    "verify", "success", [("Set up job", "success"), ("Run npm test", "success")]
+                )
+            ],
+            Result.VERIFIED,
+            "ALL_MATCHING_CI_STEPS_PASSED",
+        ),
+        (
+            LINT_OK,
+            [
+                job_with_steps(
+                    "check",
+                    "success",
+                    [("golangci-lint", "success"), ("Post golangci-lint", "success")],
+                )
+            ],
+            Result.VERIFIED,
+            "ALL_MATCHING_CI_STEPS_PASSED",
+        ),
+        # A failed test step is never a contradiction, for now.
+        (
+            TESTS_PASS,
+            [job_with_steps("verify", "failure", [("Run npm test", "failure")])],
+            Result.UNVERIFIABLE,
+            "CI_STEP_FAILED",
+        ),
+        # Tests passed; a later, unrelated step failed: the tests did pass.
+        (
+            TESTS_PASS,
+            [
+                job_with_steps(
+                    "verify", "failure", [("Run npm test", "success"), ("Deploy", "failure")]
+                )
+            ],
+            Result.VERIFIED,
+            "ALL_MATCHING_CI_STEPS_PASSED",
+        ),
+        # The job failed before its test step ran: the tests never ran.
+        (
+            TESTS_PASS,
+            [
+                job_with_steps(
+                    "verify",
+                    "failure",
+                    [("Install dependencies", "failure"), ("Run npm test", "skipped")],
+                ),
+                job_with_steps("other", "success", [("Unit tests", "success")], run_id=2),
+            ],
+            Result.UNVERIFIABLE,
+            "UNMATCHED_JOB_FAILED",
+        ),
+        # A step skipped by its own condition in a job that passed is not a failure.
+        (
+            TESTS_PASS,
+            [
+                job_with_steps(
+                    "verify", "success", [("Unit tests", "success"), ("E2E tests", "skipped")]
+                )
+            ],
+            Result.VERIFIED,
+            "ALL_MATCHING_CI_STEPS_PASSED",
+        ),
+        # Only preparing steps mention tests: nothing runs them.
+        (
+            TESTS_PASS,
+            [job_with_steps("verify", "success", [("Setup Node for adapter tests", "success")])],
+            Result.UNVERIFIABLE,
+            "NO_MATCHING_CI_JOBS",
+        ),
+        # A job matching by name decides; its steps are not looked at.
+        (
+            TESTS_PASS,
+            [
+                check_result("pytest", "success"),
+                job_with_steps("verify", "failure", [("Run npm test", "failure")], run_id=2),
+            ],
+            Result.VERIFIED,
+            "ALL_MATCHING_CI_JOBS_PASSED",
+        ),
+        # Steps with no conclusion yet (still running): not verified.
+        (
+            TESTS_PASS,
+            [job_with_steps("verify", "success", [("Run npm test", None)])],
+            Result.UNVERIFIABLE,
+            "NO_MATCHING_CI_JOBS",
+        ),
+    ],
+    ids=[
+        "test-step-passed",
+        "lint-step-passed",
+        "test-step-failed",
+        "other-step-failed",
+        "failed-before-tests",
+        "skipped-by-condition",
+        "setup-step-only",
+        "named-job-decides",
+        "no-conclusion",
+    ],
+)
+def test_steps_decide_only_when_no_job_matches(engine, claim_type, evidence, expected, reason):
+    result = verdict(engine, claim(claim_type, ref=SHA), evidence, hours=12)
+    assert (result.result, result.reasons) == (expected, (reason,))
+
+
+def test_steps_explanation_counts_jobs_with_matching_steps(engine):
+    evidence = [job_with_steps("verify", "success", [("Run npm test", "success")])]
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), evidence, hours=12)
+    (ci,) = [run for run in result.check_runs if run.check_id == "coding.ci_result"]
+    assert ci.explanation == "1 of 1 CI jobs with matching steps passed"
+
+
+def test_steps_wait_for_ci_still_running(engine):
+    evidence = [
+        job_with_steps("verify", "success", [("Run npm test", "success")]),
+        workflow("CI", status="in_progress", conclusion=None, run_id=2),
+    ]
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA), evidence, hours=1)
+    assert result.result == Result.PENDING
