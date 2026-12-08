@@ -142,10 +142,13 @@ derive:
   step_failed: >-
     step_jobs.exists(c, c.steps.exists(s, step_matches(claim.type, s.name) &&
     has(s.conclusion) && s.conclusion == 'failure'))
-  step_jobs_ok: >-
-    step_final.filter(c, c.status == 'completed' && has(c.conclusion) &&
+  # Jobs, on either commit, whose matching steps all succeeded (a skipped one only in a job that
+  # succeeded).
+  step_jobs_passed: >-
+    step_jobs.filter(c, c.status == 'completed' && has(c.conclusion) &&
     c.steps.all(s, !step_matches(claim.type, s.name) || (has(s.conclusion) &&
     (s.conclusion == 'success' || (s.conclusion == 'skipped' && c.conclusion == 'success')))))
+  step_jobs_ok: "step_jobs_passed.filter(c, c.ref == final)"
   steps_passed: >-
     size(step_final) > 0 && size(step_jobs_ok) == size(step_final) &&
     step_final.exists(c, c.steps.exists(s, step_matches(claim.type, s.name) &&
@@ -154,10 +157,15 @@ derive:
   passed: "at_final.filter(c, c.status == 'completed' && has(c.conclusion) && c.conclusion == 'success')"
   total: "size(at_final)"
   passed_count: "size(passed)"
-  # The explanation counts jobs with matching steps when those decide.
-  shown_unit: "size(step_final) > 0 ? 'CI jobs with matching steps' : 'matching CI jobs'"
-  shown_total: "size(step_final) > 0 ? size(step_final) : total"
-  shown_passed: "size(step_final) > 0 ? size(step_jobs_ok) : passed_count"
+  # The explanation counts jobs with matching steps when those decide: on the final commit, or
+  # on both commits when a step failed (the failure may be on the claim's commit only, which
+  # the final commit's count would hide).
+  shown_steps: "step_failed ? step_jobs : step_final"
+  shown_unit: "size(shown_steps) > 0 ? 'CI jobs with matching steps' : 'matching CI jobs'"
+  shown_total: "size(shown_steps) > 0 ? size(shown_steps) : total"
+  shown_passed: >-
+    size(shown_steps) > 0 ? (step_failed ? size(step_jobs_passed) : size(step_jobs_ok)) :
+    passed_count
   local: "has(claim.attributes.scope) && claim.attributes.scope == 'local'"
   subset: "has(claim.attributes.scope) && claim.attributes.scope == 'subset'"
   # Wait for CI from when the judged commit appeared: the final head may be much newer than

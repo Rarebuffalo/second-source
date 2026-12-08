@@ -1035,6 +1035,36 @@ def test_steps_explanation_counts_jobs_with_matching_steps(engine):
     assert ci.explanation == "1 of 1 CI jobs with matching steps passed"
 
 
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        # The step failed on the claim's commit and passed on the final head (run 3,
+        # Safeflow-web#9 said "1 of 1 ... passed" next to "a step that runs it failed").
+        (
+            [
+                job_with_steps("check", "failure", [("Run pnpm test", "failure")]),
+                job_with_steps("check", "success", [("Run pnpm test", "success")], ref=FINAL),
+            ],
+            "1 of 2 CI jobs with matching steps passed",
+        ),
+        # No step data on the final head (run 3, sdsctl#377 said "0 of 0 matching CI jobs").
+        (
+            [
+                job_with_steps("Python 3.11", "failure", [("Pytest", "failure")]),
+                job_with_steps("Python 3.12", "success", [("Pytest", "success")]),
+            ],
+            "1 of 2 CI jobs with matching steps passed",
+        ),
+    ],
+    ids=["failed-on-claim-commit", "no-steps-on-final"],
+)
+def test_step_failure_explanation_counts_both_commits(engine, evidence, expected):
+    result = verdict(engine, claim(TESTS_PASS, ref=SHA, final_ref=FINAL), evidence, hours=12)
+    assert result.reasons == ("CI_STEP_FAILED",)
+    (ci,) = [run for run in result.check_runs if run.check_id == "coding.ci_result"]
+    assert ci.explanation == expected
+
+
 def test_steps_wait_for_ci_still_running(engine):
     evidence = [
         job_with_steps("verify", "success", [("Run npm test", "success")]),
