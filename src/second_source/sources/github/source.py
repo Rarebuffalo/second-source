@@ -27,6 +27,7 @@ from second_source.packs.coding.extract import (
     TESTS_PASS,
     TextSource,
 )
+from second_source.packs.coding.functions import job_matches
 from second_source.sources.github import mappers
 from second_source.sources.github.client import (
     GitHubClient,
@@ -75,6 +76,9 @@ MAX_DEPLOY_REFS_PER_PR = 4  # up to six requests each
 # Failed GitHub Actions jobs whose steps are read (one request each), to tell a job that failed
 # while installing from one whose tests failed. Jobs past the cap keep their plain failure.
 MAX_FAILED_JOBS_READ = 6
+# Workflow runs whose jobs' steps are read (one request each, all of a run's jobs), only on
+# commits where no job matches a CI claim by name: a job named "verify" may run "Run npm test".
+MAX_STEP_RUNS_READ = 6
 
 
 _ORIGIN_RANK = {"body": 0, "title": 0, "commit": 1, "comment": 2}
@@ -147,6 +151,9 @@ class GitHubSource:
         self._files: dict[str, list[Json]] = {}
         self._mapped: dict[str, list[Evidence]] = {}
         self._jobs_read = 0
+        self._step_runs_read = 0
+        # Commit -> check suite id -> workflow run id, from the workflow runs (fetched first).
+        self._run_ids: dict[str, dict[int, int]] = {}
 
     # ---- step 1 ------------------------------------------------------------------------------
 
@@ -178,6 +185,8 @@ class GitHubSource:
         self._files = {}
         self._mapped = {}
         self._jobs_read = 0
+        self._step_runs_read = 0
+        self._run_ids = {}
         self._left_out: dict[str, int] = {}
         fetchers = {
             "pr_state": self._pr_state,
@@ -267,6 +276,8 @@ class GitHubSource:
                 )
                 if (run.get("check_suite") or {}).get("id") not in self._own_suites
             ]
+            latest = mappers.latest_attempts(runs)
+            steps = self._job_steps(loaded, ref, [run for run, _ in latest], claims)
             records.extend(
                 mappers.check_run_evidence(
                     run,
@@ -275,8 +286,9 @@ class GitHubSource:
                     self._job_names,
                     passed_before=passed,
                     failed_step=self._failed_step(loaded, run),
+                    steps=steps.get(int(run["id"])),
                 )
-                for run, passed in mappers.latest_attempts(runs)
+                for run, passed in latest
             )
             combined = self.client.get(f"{self._base(loaded)}/commits/{ref}/status")
             records.extend(
@@ -304,6 +316,59 @@ class GitHubSource:
             return None
         return mappers.first_failed_step(job) if isinstance(job, dict) else None
 
+    def _job_steps(
+        self, loaded: LoadedPullRequest, ref: str, runs: Sequence[Json], claims: Sequence[Claim]
+    ) -> dict[int, list[Json]]:
+        """Steps of the GitHub Actions jobs on this commit, by job id (= check run id), read
+        only when a CI claim on the commit has no job matching it by name or by the Action's
+        ``*-jobs`` inputs. One request per workflow run, up to MAX_STEP_RUNS_READ per PR. An
+        unreadable run gives no steps, so its claims are judged as before."""
+        kinds = {
+            c.type
+            for c in claims
+            if c.type in {TESTS_PASS, BUILD_OK, LINT_OK}
+            and ref in (c.attributes.get("ref"), c.attributes.get("final_ref"))
+        }
+        unmatched = {
+            kind
+            for kind in kinds
+            if not any(
+                job_matches(kind, str(run.get("name")))
+                or kind in mappers.declared_job_types(str(run.get("name")), self._job_names)
+                for run in runs
+            )
+        }
+        if not unmatched:
+            return {}
+        suites = self._run_ids.get(ref, {})
+        run_ids = sorted(
+            {
+                suites[suite]
+                for run in runs
+                if (run.get("app") or {}).get("slug") == "github-actions"
+                and run.get("conclusion")
+                and (suite := (run.get("check_suite") or {}).get("id")) in suites
+            }
+        )
+        steps: dict[int, list[Json]] = {}
+        for run_id in run_ids:
+            if self._step_runs_read >= MAX_STEP_RUNS_READ:
+                break
+            self._step_runs_read += 1
+            try:
+                page = self.client.get(
+                    f"{self._base(loaded)}/actions/runs/{run_id}/jobs", {"per_page": 100}
+                )
+            except RateLimited:
+                raise
+            except GitHubError:
+                continue
+            jobs = page.get("jobs") if isinstance(page, dict) else None
+            for job in jobs if isinstance(jobs, list) else []:
+                if isinstance(job, dict) and job.get("id") is not None:
+                    steps[int(job["id"])] = mappers.job_steps(job)
+        return steps
+
     def _workflow_runs(self, loaded: LoadedPullRequest, claims: Sequence[Claim]) -> list[Evidence]:
         records: list[Evidence] = []
         for ref in self._ci_refs(claims, loaded):
@@ -315,6 +380,9 @@ class GitHubSource:
                 if self._own_workflow_path and run.get("path") == self._own_workflow_path:
                     self._own_suites.add(run.get("check_suite_id"))
                     continue
+                if run.get("check_suite_id") is not None and run.get("id") is not None:
+                    suites = self._run_ids.setdefault(ref, {})
+                    suites[int(run["check_suite_id"])] = int(run["id"])
                 records.append(mappers.workflow_run_evidence(run, ref, now))
         return records
 

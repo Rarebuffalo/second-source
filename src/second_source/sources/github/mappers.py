@@ -196,6 +196,25 @@ def first_failed_step(job: Json) -> str | None:
     return None
 
 
+MAX_STEPS_KEPT = 60
+
+
+def job_steps(job: Json) -> list[Json]:
+    """A GitHub Actions job's steps (name and conclusion, in order), kept on its check result
+    so the CI check can tell a job named "verify" that runs "Run npm test". Bounded: names to
+    MAX_STEP_NAME characters, at most MAX_STEPS_KEPT steps."""
+    steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
+    return [
+        _without_none(
+            {
+                "name": str(step.get("name") or "")[:MAX_STEP_NAME],
+                "conclusion": step.get("conclusion"),
+            }
+        )
+        for step in steps[:MAX_STEPS_KEPT]
+    ]
+
+
 def declared_job_types(name: str, job_names: Mapping[str, Sequence[str]]) -> list[str]:
     """Claim types the repository declared this CI job to cover (Action inputs such as
     ``test-jobs: "ci, gate"``), matched case-insensitively with shell-style wildcards.
@@ -235,6 +254,7 @@ def check_run_evidence(
     *,
     passed_before: bool = False,
     failed_step: str | None = None,
+    steps: list[Json] | None = None,
 ) -> Evidence:
     """One check run. Keyed by commit and job name; the run id is the version, so a re-run
     (which gets a new, larger id) replaces the older result during de-duplication.
@@ -270,6 +290,9 @@ def check_run_evidence(
                 # only prepares the job (then its checks never ran).
                 "failed_step": failed_step,
                 "setup_failed": True if failed_step and is_setup_step(failed_step) else None,
+                # Read only when no job matches a claim on this commit by name (source.py,
+                # _job_steps): the steps, so the check can match "Run npm test" in "verify".
+                "steps": steps or None,
             }
         ),
     )

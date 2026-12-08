@@ -388,3 +388,122 @@ def test_failed_job_steps_are_read_for_a_few_jobs_only(fake_github, monkeypatch)
     loaded = source.load(REF)
     source.fetch_evidence(loaded, [claim("TESTS_PASS", ref="c1")], {"check_result"})
     assert sum("/actions/jobs/" in path for path in fake.requested) == 1
+
+
+def _generic_ci(job_conclusion="success"):
+    """One workflow run (id 40, suite 600) whose only job is named "verify"."""
+    runs = {
+        "total_count": 1,
+        "workflow_runs": [
+            {
+                "id": 40,
+                "name": "CI",
+                "path": ".github/workflows/ci.yml",
+                "check_suite_id": 600,
+                "status": "completed",
+                "conclusion": job_conclusion,
+            }
+        ],
+    }
+    checks = {
+        "total_count": 1,
+        "check_runs": [
+            {
+                "id": 401,
+                "name": "verify",
+                "status": "completed",
+                "conclusion": job_conclusion,
+                "app": {"slug": "github-actions"},
+                "check_suite": {"id": 600},
+            }
+        ],
+    }
+    jobs = {
+        "total_count": 1,
+        "jobs": [
+            {
+                "id": 401,
+                "name": "verify",
+                "steps": [
+                    {"name": "Set up job", "conclusion": "success", "number": 1},
+                    {"name": "Run npm test", "conclusion": job_conclusion, "number": 2},
+                ],
+            }
+        ],
+    }
+    return {
+        "/repos/Octo/App/actions/runs": runs,
+        "/repos/Octo/App/commits/c1/check-runs": checks,
+        "/repos/Octo/App/actions/runs/40/jobs": jobs,
+    }
+
+
+def _fetch(fake, claims):
+    source = make_source(fake)
+    return source.fetch_evidence(source.load(REF), claims, {"check_result", "ci_workflow_run"})
+
+
+def test_steps_are_read_when_no_job_matches_the_claim(fake_github):
+    fake = fake_github(_generic_ci())
+    result = _fetch(fake, [claim("TESTS_PASS", ref="c1")])
+    verify = next(r for r in result.records if r.external_ref == "c1/verify")
+    assert verify.attributes["steps"] == [
+        {"name": "Set up job", "conclusion": "success"},
+        {"name": "Run npm test", "conclusion": "success"},
+    ]
+    assert fake.requested.count("/repos/Octo/App/actions/runs/40/jobs") == 1
+    assert result.stale == set()
+
+
+def test_steps_are_not_read_when_a_job_matches_by_name_or_input(fake_github):
+    routes = _generic_ci()
+    fake = fake_github(routes)
+    _fetch(fake, [claim("LINT_OK", ref="c1"), claim("TESTS_PASS", ref="c2")])
+    # LINT_OK on c1 has no lint job, so c1's steps are read; nothing claims tests on c1.
+    assert "/repos/Octo/App/actions/runs/40/jobs" in fake.requested
+
+    checks = routes["/repos/Octo/App/commits/c1/check-runs"]
+    named = {**checks, "check_runs": [{**checks["check_runs"][0], "name": "test"}]}
+    fake = fake_github({**routes, "/repos/Octo/App/commits/c1/check-runs": named})
+    _fetch(fake, [claim("TESTS_PASS", ref="c1")])
+    assert "/repos/Octo/App/actions/runs/40/jobs" not in fake.requested
+
+    fake = fake_github(routes)
+    client = GitHubClient(transport=httpx.MockTransport(fake), sleep=lambda _s: None)
+    source = GitHubSource(client, clock=lambda: NOW, job_names={"TESTS_PASS": ["verify"]})
+    source.fetch_evidence(
+        source.load(REF), [claim("TESTS_PASS", ref="c1")], {"check_result", "ci_workflow_run"}
+    )
+    assert "/repos/Octo/App/actions/runs/40/jobs" not in fake.requested
+
+
+def test_unreadable_steps_leave_the_record_as_before(fake_github):
+    routes = _generic_ci()
+    del routes["/repos/Octo/App/actions/runs/40/jobs"]  # 404
+    result = _fetch(fake_github(routes), [claim("TESTS_PASS", ref="c1")])
+    verify = next(r for r in result.records if r.external_ref == "c1/verify")
+    assert "steps" not in verify.attributes
+    assert result.stale == set()
+
+
+def test_steps_are_read_for_a_few_workflow_runs_only(fake_github, monkeypatch):
+    from second_source.sources.github import source as source_module
+
+    monkeypatch.setattr(source_module, "MAX_STEP_RUNS_READ", 1)
+    routes = _generic_ci()
+    runs = routes["/repos/Octo/App/actions/runs"]
+    second = {**runs["workflow_runs"][0], "id": 41, "check_suite_id": 601}
+    routes["/repos/Octo/App/actions/runs"] = {
+        "total_count": 2,
+        "workflow_runs": [*runs["workflow_runs"], second],
+    }
+    checks = routes["/repos/Octo/App/commits/c1/check-runs"]["check_runs"]
+    other = {**checks[0], "id": 411, "name": "verify-2", "check_suite": {"id": 601}}
+    routes["/repos/Octo/App/commits/c1/check-runs"] = {
+        "total_count": 2,
+        "check_runs": [*checks, other],
+    }
+    fake = fake_github(routes)
+    _fetch(fake, [claim("TESTS_PASS", ref="c1")])
+    job_reads = [p for p in fake.requested if p.endswith("/jobs")]
+    assert job_reads == ["/repos/Octo/App/actions/runs/40/jobs"]

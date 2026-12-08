@@ -219,8 +219,10 @@ Pull requests from forks are checked when their CI finishes, or by the daily run
 Each check uses about 10 to 15 GitHub API requests from the workflow's `GITHUB_TOKEN`, whose
 limit is 1,000 an hour per repository. To protect that quota from crafted pull request text, at
 most 20 issue references, 8 commits with CI claims and 4 with deploy claims are looked up per
-pull request, the body's first; claims past that are reported unverifiable. The daily run stops
-while 200 requests remain, and starts at a different pull request each day.
+pull request, the body's first; claims past that are reported unverifiable. The steps of at
+most 6 failed jobs, and of at most 6 workflow runs on commits where no job's name matches a
+CI claim, are read (one request each). The daily run stops while 200 requests remain, and
+starts at a different pull request each day.
 
 Runs on one pull request share a queue, so a burst of events or `recheck` comments costs one
 run; a dispute has its own queue and is never dropped. An older result never replaces a newer
